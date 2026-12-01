@@ -12,8 +12,10 @@ Xcode, so a standalone toolchain is required.
 
 CI runs two jobs:
 
-- `linux` (`ubuntu-latest`): installs Swift 6.1 via
-  `swift-actions/setup-swift@v2`, then runs `scripts/check.sh`.
+- `linux` (`ubuntu-24.04`): installs Swift 6.1 via
+  `swift-actions/setup-swift@v2`, then runs `scripts/check.sh`. The
+  runner is pinned to 24.04 because `ubuntu-latest` (26.04) is not
+  supported by `setup-swift@v2`.
 - `macos` (`macos-latest`): uses the Xcode-bundled `swift` (no
   `setup-swift` step), then runs `scripts/check.sh`.
 
