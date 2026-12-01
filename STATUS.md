@@ -23,3 +23,5 @@
 - 2026-12-01: M0 — Package `JSONPatch`, `scripts/check.sh`, CI
   (ubuntu + macos), vendored `json-patch-tests` + `JSONTestSuite` with
   `SOURCE.md`. `check.sh` green locally.
+- 2026-12-01: CI fix — macOS job uses Xcode-bundled Swift (standalone
+  toolchain mismatched the runner SDK). See `docs/decisions/0001`.

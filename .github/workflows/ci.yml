@@ -6,12 +6,8 @@ on:
   pull_request:
 
 jobs:
-  test:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+  linux:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
@@ -19,6 +15,22 @@ jobs:
         uses: swift-actions/setup-swift@v2
         with:
           swift-version: "6.1"
+
+      - name: Check (build + test)
+        run: |
+          chmod +x scripts/check.sh
+          scripts/check.sh
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Use the Xcode-bundled Swift toolchain so the compiler matches the
+      # runner's SDK. Installing a separate toolchain here mismatches the
+      # SDK and breaks XCTest.
+      - name: Show Swift version
+        run: swift --version
 
       - name: Check (build + test)
         run: |
