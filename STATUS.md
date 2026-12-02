@@ -46,10 +46,6 @@ The suite marks 4 cases `disabled`; they are skipped and pinned in
   `y_` cases rejected by spec), 188/188 `n_` rejected, 35 `i_` recorded
   in `docs/PARSING.md`.
 
-## Needs the Maintainer
-
-- Nothing yet.
-
 ## Log
 
 Newest first; older entries move to `docs/LOG.md`.
