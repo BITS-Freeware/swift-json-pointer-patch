@@ -1,15 +1,18 @@
 # Status
 
-- **Current milestone:** M7 (done) → M8
-- **Last done:** M7 — Codable bridging and performance. `JSONValue`
-  bridges to/from any `Encodable`/`Decodable` (injectable
-  `JSONEncoder`/`JSONDecoder`); 7 bridging tests incl. a patch-between-
-  models round-trip. `JSONPatchBench` executable times a 1,000-op patch
-  on a ~1 MB document (1.65 s, 605 ops/s, Debug); `check.sh --quick`
-  runs a small variant. `docs/PERF.md` records the numbers. `check.sh`
-  green (107 test methods) (2026-12-01).
-- **Next step:** M8.
+- **Current milestone:** M8 (done) → all milestones complete
+- **Last done:** M8 — README API guide (every example verified by
+  `READMEExamplesTests`), `CHANGELOG.md`, and tag `v0.1.0`. `check.sh`
+  green (113 test methods) (2026-12-01).
+- **Next step:** none — all milestones M0–M8 are done.
 - **Blocked on:** nothing.
+
+## Needs the Maintainer
+
+- **Move to BITS-Freeware** — the package is complete and tagged
+  `v0.1.0`; Mahler decides when and how to move the repository to
+  BITS-Freeware (a GitHub setting / judgment call, not something the
+  agent can do).
 
 ## M4: disabled cases (skipped, per ROADMAP)
 
@@ -51,6 +54,9 @@ The suite marks 4 cases `disabled`; they are skipped and pinned in
 
 Newest first; older entries move to `docs/LOG.md`.
 
+- 2026-12-01: M8 — README API guide (every example verified by
+  `READMEExamplesTests`), `CHANGELOG.md`, tag `v0.1.0`. `check.sh`
+  green (113 test methods).
 - 2026-12-01: M7 — Codable bridging (`JSONValue` ↔ any `Encodable`/
   `Decodable`, injectable encoder/decoder) + `JSONPatchBench` perf
   executable (~1 MB doc, 1,000 ops: 1.65 s / 605 ops/s, Debug) and
