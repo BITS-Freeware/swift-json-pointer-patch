@@ -3,6 +3,11 @@
 Older entries from `STATUS.md` are moved here as the log grows. Newest
 first.
 
+- 2026-12-01: M4 — Conformance: vendored `json-patch-tests` passes.
+  108 cases (92 `tests.json` + 16 `spec_tests.json`), all
+  expected-error cases included; 4 upstream-`disabled` cases skipped
+  and listed in STATUS.md. Added `JSONParser.parseLenient` (internal)
+  to load the malformed fixtures. `check.sh` green (82 test methods).
 - 2026-12-01: M3 — `JSONPatch` (RFC 6902): decode a patch document and
   apply `add`/`remove`/`replace`/`move`/`copy`/`test`, atomic, errors
   name the failing operation by index. All 16 Appendix A examples

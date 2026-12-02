@@ -1,13 +1,14 @@
 # Status
 
-- **Current milestone:** M4 (done) → M5
-- **Last done:** M4 — Conformance: the vendored `json-patch-tests`
-  suite passes. 108 cases pass (92 in `tests.json`, 16 in
-  `spec_tests.json`), including all expected-error cases. 4 cases are
-  marked `disabled` upstream and are skipped (see below). `check.sh`
-  green (82 test methods) (2026-12-01).
-- **Next step:** M5 — JSON Merge Patch (RFC 7386): apply a merge patch
-  and create one from a (from, to) pair.
+- **Current milestone:** M5 (done) → M6
+- **Last done:** M5 — `JSONMergePatch` (RFC 7386): apply a merge patch
+  and create one from a (from, to) pair. All 15 RFC 7386 Appendix A
+  examples pass; 500 seeded random value pairs round-trip (applying the
+  created patch to `from` gives `to`), with the documented null-value
+  limit (a merge patch cannot set an explicit `null`). `check.sh` green
+  (86 test methods) (2026-12-01).
+- **Next step:** M6 — Diff: produce a JSON Patch (RFC 6902) that
+  transforms one value into another.
 - **Blocked on:** nothing.
 
 ## M4: disabled cases (skipped, per ROADMAP)
@@ -49,8 +50,7 @@ The suite marks 4 cases `disabled`; they are skipped and pinned in
 
 Newest first; older entries move to `docs/LOG.md`.
 
-- 2026-12-01: M4 — Conformance: vendored `json-patch-tests` passes.
-  108 cases (92 `tests.json` + 16 `spec_tests.json`), all
-  expected-error cases included; 4 upstream-`disabled` cases skipped
-  and listed above. Added `JSONParser.parseLenient` (internal) to load
-  the malformed fixtures. `check.sh` green (82 test methods).
+- 2026-12-01: M5 — `JSONMergePatch` (RFC 7386): apply a merge patch and
+  create one from a (from, to) pair. All 15 Appendix A examples pass;
+  500 seeded random value pairs round-trip (null-value limit
+  documented). `check.sh` green (86 test methods).
