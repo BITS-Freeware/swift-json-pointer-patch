@@ -20,6 +20,7 @@ public struct JSONParser {
     private let bytes: [UInt8]
     private var index: Int = 0
     private var depth: Int = 0
+    private let allowDuplicateKeys: Bool
 
     /// The maximum nesting depth. The deepest valid case in the
     /// JSONTestSuite is 500; 100,000 (an `n_` case) must be rejected.
@@ -27,8 +28,9 @@ public struct JSONParser {
     /// recursive parser from overflowing the stack on pathological input.
     static let maxDepth = 1000
 
-    private init(_ bytes: [UInt8]) {
+    private init(_ bytes: [UInt8], allowDuplicateKeys: Bool = false) {
         self.bytes = bytes
+        self.allowDuplicateKeys = allowDuplicateKeys
     }
 
     /// Parse a single top-level JSON value from `text`.
@@ -45,6 +47,21 @@ public struct JSONParser {
     /// Parse a single top-level JSON value from `data`.
     public static func parse(_ data: Data) throws -> JSONValue {
         var parser = JSONParser(Array(data))
+        let value = try parser.parseValue()
+        parser.skipWhitespace()
+        guard parser.index == parser.bytes.count else {
+            throw JSONParseError(message: "trailing data", position: parser.index)
+        }
+        return value
+    }
+
+    /// Parse a single top-level JSON value from `data`, tolerating
+    /// duplicate object keys (a later key wins). Used only to load the
+    /// vendored conformance fixtures, some of which are intentionally
+    /// malformed (duplicate `op` members) so that the *patch* — not the
+    /// parser — is what rejects them. The public `parse` stays strict.
+    static func parseLenient(_ data: Data) throws -> JSONValue {
+        var parser = JSONParser(Array(data), allowDuplicateKeys: true)
         let value = try parser.parseValue()
         parser.skipWhitespace()
         guard parser.index == parser.bytes.count else {
@@ -112,7 +129,7 @@ public struct JSONParser {
                 throw JSONParseError(message: "expected string key", position: index)
             }
             let key = try parseString()
-            if !seenKeys.insert(key).inserted {
+            if !allowDuplicateKeys, !seenKeys.insert(key).inserted {
                 throw JSONParseError(message: "duplicate key", position: index)
             }
             skipWhitespace()
