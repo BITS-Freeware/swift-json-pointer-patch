@@ -1,14 +1,13 @@
 # Status
 
-- **Current milestone:** M5 (done) → M6
-- **Last done:** M5 — `JSONMergePatch` (RFC 7386): apply a merge patch
-  and create one from a (from, to) pair. All 15 RFC 7386 Appendix A
-  examples pass; 500 seeded random value pairs round-trip (applying the
-  created patch to `from` gives `to`), with the documented null-value
-  limit (a merge patch cannot set an explicit `null`). `check.sh` green
-  (86 test methods) (2026-12-01).
-- **Next step:** M6 — Diff: produce a JSON Patch (RFC 6902) that
-  transforms one value into another.
+- **Current milestone:** M6 (done) → M7
+- **Last done:** M6 — `JSONPatch.diff(from:to:)`: produces a patch that
+  turns one value into another. Objects diffed member by member; arrays
+  use a longest-common-subsequence pass so a single insertion is one
+  `add`, not a tail rewrite. 1,000 seeded random value pairs round-trip
+  (applying the diff to `from` gives `to`); 12 small cases pin the exact
+  patch. `check.sh` green (100 test methods) (2026-12-01).
+- **Next step:** M7 — Codable bridging and performance.
 - **Blocked on:** nothing.
 
 ## M4: disabled cases (skipped, per ROADMAP)
@@ -50,6 +49,10 @@ The suite marks 4 cases `disabled`; they are skipped and pinned in
 
 Newest first; older entries move to `docs/LOG.md`.
 
+- 2026-12-01: M6 — `JSONPatch.diff(from:to:)`: objects diffed member by
+  member, arrays via longest-common-subsequence (single insertion = one
+  `add`). 1,000 seeded random pairs round-trip; 12 small cases pin the
+  exact patch. `check.sh` green (100 test methods).
 - 2026-12-01: M5 — `JSONMergePatch` (RFC 7386): apply a merge patch and
   create one from a (from, to) pair. All 15 Appendix A examples pass;
   500 seeded random value pairs round-trip (null-value limit
