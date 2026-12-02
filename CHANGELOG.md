@@ -37,4 +37,4 @@ First release.
   `Tests/JSONPatchTests/conformance/`.
 - **Performance** — `JSONPatchBench` executable and `docs/PERF.md`.
 
-[0.1.0]: https://github.com/Zyniker13/Geist/releases/tag/v0.1.0
+[0.1.0]: https://github.com/BITS-Freeware/swift-json-pointer-patch/releases/tag/v0.1.0
