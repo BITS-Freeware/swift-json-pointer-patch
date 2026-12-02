@@ -1,11 +1,13 @@
 # Status
 
-- **Current milestone:** M2 (done) → M3
-- **Last done:** M2 — `JSONPointer` (RFC 6901): parse, resolve,
-  `~0`/`~1` escaping, URI fragment form with percent-encoding, and
-  errors that name the failing token (2026-12-01).
-- **Next step:** M3 — JSON Patch (RFC 6902): apply operations to a
-  document, using `JSONPointer` for addressing.
+- **Current milestone:** M3 (done) → M4
+- **Last done:** M3 — `JSONPatch` (RFC 6902): decode a patch document and
+  apply `add`, `remove`, `replace`, `move`, `copy`, `test`. Atomic
+  application; errors name the failing operation by index. All 16 RFC
+  6902 Appendix A examples (A.1–A.16) pass (2026-12-01).
+- **Next step:** M4 — Conformance: run the vendored `json-patch-tests`
+  suite (`tests.json` + `spec_tests.json`); every case must pass,
+  including expected-error cases. Record the pass count here.
 - **Blocked on:** nothing.
 
 ## Notes
@@ -44,3 +46,8 @@
   forms, `~0`/`~1` escaping, percent-encoding/decoding, resolution, and
   `JSONPointerError` naming the failing token. RFC 6901 §5.1 + §6
   examples and all error cases tested. `check.sh` green (40 tests).
+- 2026-12-01: M3 — `JSONPatch` (RFC 6902): decode a patch document and
+  apply `add`/`remove`/`replace`/`move`/`copy`/`test`, atomic, errors
+  name the failing operation by index. All 16 Appendix A examples
+  (A.1–A.16) + root/array/move/copy edge cases + atomicity + §4.6
+  equality tested. `check.sh` green (79 tests).
