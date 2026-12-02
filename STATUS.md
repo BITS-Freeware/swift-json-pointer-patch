@@ -9,10 +9,7 @@
 
 ## Needs the Maintainer
 
-- **Move to BITS-Freeware** — the package is complete and tagged
-  `v0.1.0`; Mahler decides when and how to move the repository to
-  BITS-Freeware (a GitHub setting / judgment call, not something the
-  agent can do).
+- Nothing. The repository moved to BITS-Freeware on 2026-12-02.
 
 ## M4: disabled cases (skipped, per ROADMAP)
 
@@ -33,8 +30,6 @@ The suite marks 4 cases `disabled`; they are skipped and pinned in
 
 ## Notes
 
-- Old `swift-toml` work (M0–M8, `v0.1.0`) is preserved in
-  `work/Geist.old-20261201` (the remote was reset to this new project).
 - Vendored suites: `json-patch-tests` (Apache-2.0) and `JSONTestSuite`
   parsing cases (MIT), each with a `SOURCE.md`.
 - `scripts/check.sh` = `swift build` + `swift test` (matches CI);
