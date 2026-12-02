@@ -15,6 +15,11 @@ let package = Package(
             name: "JSONPatch",
             path: "Sources/JSONPatch"
         ),
+        .executableTarget(
+            name: "JSONPatchBench",
+            dependencies: ["JSONPatch"],
+            path: "Sources/JSONPatchBench"
+        ),
         .testTarget(
             name: "JSONPatchTests",
             dependencies: ["JSONPatch"],

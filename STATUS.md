@@ -1,13 +1,14 @@
 # Status
 
-- **Current milestone:** M6 (done) → M7
-- **Last done:** M6 — `JSONPatch.diff(from:to:)`: produces a patch that
-  turns one value into another. Objects diffed member by member; arrays
-  use a longest-common-subsequence pass so a single insertion is one
-  `add`, not a tail rewrite. 1,000 seeded random value pairs round-trip
-  (applying the diff to `from` gives `to`); 12 small cases pin the exact
-  patch. `check.sh` green (100 test methods) (2026-12-01).
-- **Next step:** M7 — Codable bridging and performance.
+- **Current milestone:** M7 (done) → M8
+- **Last done:** M7 — Codable bridging and performance. `JSONValue`
+  bridges to/from any `Encodable`/`Decodable` (injectable
+  `JSONEncoder`/`JSONDecoder`); 7 bridging tests incl. a patch-between-
+  models round-trip. `JSONPatchBench` executable times a 1,000-op patch
+  on a ~1 MB document (1.65 s, 605 ops/s, Debug); `check.sh --quick`
+  runs a small variant. `docs/PERF.md` records the numbers. `check.sh`
+  green (107 test methods) (2026-12-01).
+- **Next step:** M8.
 - **Blocked on:** nothing.
 
 ## M4: disabled cases (skipped, per ROADMAP)
@@ -33,7 +34,8 @@ The suite marks 4 cases `disabled`; they are skipped and pinned in
   `work/Geist.old-20261201` (the remote was reset to this new project).
 - Vendored suites: `json-patch-tests` (Apache-2.0) and `JSONTestSuite`
   parsing cases (MIT), each with a `SOURCE.md`.
-- `scripts/check.sh` = `swift build` + `swift test` (matches CI).
+- `scripts/check.sh` = `swift build` + `swift test` (matches CI);
+  `--quick` also runs the small benchmark.
 - Numbers: `JSONNumber` = `Int64` (exact) | `Double` (decision 0002).
   Equality is RFC 6902 §4.6 (numbers by value, object member order
   ignored). Parser rejects duplicate keys and caps nesting at 1000.
@@ -49,6 +51,11 @@ The suite marks 4 cases `disabled`; they are skipped and pinned in
 
 Newest first; older entries move to `docs/LOG.md`.
 
+- 2026-12-01: M7 — Codable bridging (`JSONValue` ↔ any `Encodable`/
+  `Decodable`, injectable encoder/decoder) + `JSONPatchBench` perf
+  executable (~1 MB doc, 1,000 ops: 1.65 s / 605 ops/s, Debug) and
+  `docs/PERF.md`; `check.sh --quick` runs the small bench. `check.sh`
+  green (107 test methods).
 - 2026-12-01: M6 — `JSONPatch.diff(from:to:)`: objects diffed member by
   member, arrays via longest-common-subsequence (single insertion = one
   `add`). 1,000 seeded random pairs round-trip; 12 small cases pin the
