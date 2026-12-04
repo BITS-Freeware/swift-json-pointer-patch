@@ -18,7 +18,7 @@ final class JSONMergePatchTests: XCTestCase {
         XCTAssertEqual(result, expected, file: file, line: line)
     }
 
-    // MARK: - RFC 7386 Appendix A examples
+    // MARK: - RFC 7396 Appendix A examples
 
     func testAppendixA() throws {
         // ORIGINAL        PATCH            RESULT
