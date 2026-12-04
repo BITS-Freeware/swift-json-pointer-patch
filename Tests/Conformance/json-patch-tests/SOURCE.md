@@ -9,3 +9,4 @@ These are the official JSON Patch (RFC 6902) conformance tests. They are
 used by the M4 conformance milestone. The Apache-2.0 license permits
 vendoring with attribution; this file records the upstream commit and
 license as required by `AGENTS.md`.
+- License text: `LICENSE` in this directory.

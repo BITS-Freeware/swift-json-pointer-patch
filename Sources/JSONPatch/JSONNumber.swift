@@ -1,8 +1,8 @@
 /// A JSON number, keeping integers and decimals apart.
 ///
-/// Integers that fit in 64 bits are stored exactly as `Int64`; every
-/// other number (fractional part, exponent, or an integer too large for
-/// 64 bits) is stored as a `Double`. See `docs/decisions/0002`.
+/// Integers in the `Int64` range are stored exactly as `Int64`; every
+/// other number (fractional part, exponent, or an integer outside the
+/// `Int64` range) is stored as a `Double`. See `docs/decisions/0002`.
 public struct JSONNumber: Equatable, Hashable, Sendable, CustomStringConvertible {
     public enum Kind: Equatable, Hashable, Sendable {
         case int(Int64)
@@ -53,13 +53,43 @@ public struct JSONNumber: Equatable, Hashable, Sendable, CustomStringConvertible
 
     // MARK: - Value-based equality (RFC 6902 section 4.6)
 
-    /// Two numbers are equal iff they have the same numeric value, so
-    /// `123` (an integer) equals `123.0` (a decimal).
+    /// Two numbers are equal iff they have the same mathematical value,
+    /// so `123` (an integer) equals `123.0` (a decimal). Integers are
+    /// compared exactly as `Int64`; an integer and a decimal are equal
+    /// only if the decimal is integral and converts to that exact
+    /// integer, so `9007199254740992` and `9007199254740993` differ.
     public static func == (lhs: JSONNumber, rhs: JSONNumber) -> Bool {
-        lhs.numericValue == rhs.numericValue
+        switch (lhs.kind, rhs.kind) {
+        case (.int(let a), .int(let b)):
+            return a == b
+        case (.double(let a), .double(let b)):
+            return a == b
+        case (.int(let i), .double(let d)), (.double(let d), .int(let i)):
+            if let exact = exactInt64(d) { return exact == i }
+            return false
+        }
     }
 
+    /// The `Int64` a decimal equals exactly, or `nil` if it is not an
+    /// integral value in range.
+    private static func exactInt64(_ d: Double) -> Int64? {
+        // 2^63 is exactly representable; Int64.max + 1 == 2^63.
+        guard d >= -9.223372036854775808e18, d < 9.223372036854775808e18,
+              d == d.rounded(.towardZero) else { return nil }
+        return Int64(d)
+    }
+
+    /// Hash consistent with `==`: integral values hash as `Int64`.
     public func hash(into hasher: inout Hasher) {
-        hasher.combine(numericValue)
+        switch kind {
+        case .int(let i):
+            hasher.combine(i)
+        case .double(let d):
+            if let exact = Self.exactInt64(d) {
+                hasher.combine(exact)
+            } else {
+                hasher.combine(d)
+            }
+        }
     }
 }

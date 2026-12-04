@@ -77,4 +77,18 @@ final class READMEExamplesTests: XCTestCase {
         let updatedUser = try User.fromJSONValue(patched)
         XCTAssertEqual(updatedUser, User(name: "bob", age: 31))
     }
+
+    /// The README says integers in the `Int64` range are exact and larger
+    /// ones, including those that fit an unsigned 64-bit integer, are `Double`.
+    func testIntegerRangeKeptExact() throws {
+        let kinds = try ["9223372036854775807", "-9223372036854775808", "9223372036854775808",
+                         "18446744073709551615"].map { text -> JSONNumber.Kind in
+            guard case .number(let n) = try JSONParser.parse(text) else { throw CocoaError(.coderInvalidValue) }
+            return n.kind
+        }
+        XCTAssertEqual(kinds[0], .int(.max))
+        XCTAssertEqual(kinds[1], .int(.min))
+        XCTAssertEqual(kinds[2], .double(9223372036854775808))
+        XCTAssertEqual(kinds[3], .double(18446744073709551615))
+    }
 }

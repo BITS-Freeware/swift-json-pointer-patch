@@ -23,6 +23,22 @@ jobs:
           chmod +x scripts/check.sh
           scripts/check.sh
 
+  linux-floor:
+    # The package declares Swift 5.10 as its floor; test it.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Swift
+        uses: swift-actions/setup-swift@v2
+        with:
+          swift-version: "5.10"
+
+      - name: Check (build + test)
+        run: |
+          chmod +x scripts/check.sh
+          scripts/check.sh
+
   macos:
     runs-on: macos-latest
     steps:

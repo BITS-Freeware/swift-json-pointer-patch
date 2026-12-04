@@ -1,11 +1,11 @@
 # Roadmap
 
-Goal: `swift-json-pointer-patch` 0.1.0, a dependency-free Swift library (5.10+, macOS 13+, iOS 16+, Linux) that implements JSON Pointer (RFC 6901), JSON Patch (RFC 6902) and JSON Merge Patch (RFC 7386) on its own JSON value type, with a diff that produces a patch and `Codable` bridging.
+Goal: `swift-json-pointer-patch` 0.1.0, a dependency-free Swift library (5.10+, macOS 13+, iOS 16+, Linux) that implements JSON Pointer (RFC 6901), JSON Patch (RFC 6902) and JSON Merge Patch (RFC 7396) on its own JSON value type, with a diff that produces a patch and `Codable` bridging.
 
 Fixed choices: Swift Package Manager only; one library product, `JSONPatch`; no dependencies outside the Swift standard library and Foundation; MIT license; `scripts/check.sh` runs exactly what CI runs (`ubuntu-latest` and `macos-latest`, free on public repositories).
 
 Oracles:
-- Every example in RFC 6901 sections 5 and 6, RFC 6902 Appendix A, and RFC 7386 Appendix A, written into tests with the section number in each test name.
+- Every example in RFC 6901 sections 5 and 6, RFC 6902 Appendix A, and RFC 7396 Appendix A, written into tests with the section number in each test name.
 - The `json-patch-tests` suite (github.com/json-patch/json-patch-tests: `tests.json` and `spec_tests.json`), vendored under `Tests/Conformance/json-patch-tests/` with a `SOURCE.md` naming the upstream commit and license. If its license does not allow vendoring, do not vendor it: record that in a decision and write equivalent cases from the RFCs.
 - The `JSONTestSuite` parsing cases (github.com/nst/JSONTestSuite, MIT): every `y_` case must parse and every `n_` case must be rejected. Vendor them the same way.
 
@@ -30,8 +30,8 @@ Every case in the vendored `json-patch-tests` passes, including the expected-err
 Done when: the full suite passes on CI. Record the pass count in `STATUS.md`.
 
 ## M5: Merge Patch
-Apply a merge patch (RFC 7386) and create one from two values.
-Done when: every RFC 7386 Appendix A example passes, and for 500 seeded random value pairs, applying the created merge patch to the first gives the second (where merge patch can express it; document the null-value limit).
+Apply a merge patch (RFC 7396) and create one from two values.
+Done when: every RFC 7396 Appendix A example passes, and for 500 seeded random value pairs, applying the created merge patch to the first gives the second (where merge patch can express it; document the null-value limit).
 
 ## M6: Diff
 `JSONPatch.diff(from:to:)` returns a patch that turns the first value into the second. Arrays use a longest-common-subsequence pass so a single insertion produces one `add`, not a rewrite of the tail.

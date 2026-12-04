@@ -39,13 +39,33 @@ public struct JSONPatch: Equatable, Sendable {
     ///
     /// Operations are applied in order. If any operation fails, an error
     /// is thrown and the original document is returned unchanged.
-    public func apply(to document: JSONValue) throws -> JSONValue {
+    ///
+    /// An operation fails with `.limitExceeded` if it would nest a value
+    /// deeper than `maxDepth` containers (the parser's limit, so the
+    /// result can always be parsed back), or once the `copy` operations
+    /// have duplicated more than `maxCopiedNodes` values in total, which
+    /// stops a short patch from building an exponentially large document.
+    /// A `move` that places a value deeper than it was also counts the
+    /// moved values against `maxCopiedNodes`, since their depth has to be
+    /// checked.
+    public func apply(to document: JSONValue, maxDepth: Int = JSONParser.defaultMaxDepth,
+                      maxCopiedNodes: Int = JSONPatch.defaultMaxCopiedNodes) throws -> JSONValue {
+        // The patch works on a private copy; operations mutate it in
+        // place (so a long patch costs time proportional to its length,
+        // not to the document size per operation). On error the copy is
+        // dropped and `document` is untouched.
         var doc = document
+        var limits = ApplyLimits(maxDepth: maxDepth, budget: maxCopiedNodes)
         for (i, op) in operations.enumerated() {
-            doc = try applyOne(op, to: doc, index: i)
+            try applyOne(op, to: &doc, index: i, limits: &limits)
         }
         return doc
     }
+
+    /// The default for `apply(to:maxDepth:maxCopiedNodes:)`: the total
+    /// number of values (counting every nested value) that the `copy`
+    /// operations of one patch may duplicate.
+    public static let defaultMaxCopiedNodes = 1_000_000
 
     // MARK: - Parsing operations
 
@@ -55,7 +75,7 @@ public struct JSONPatch: Equatable, Sendable {
                                  detail: "operation is not a JSON object")
         }
         func field(_ name: String) -> JSONValue? {
-            members.first(where: { $0.key == name })?.value
+            members.first(where: { jsonStringsEqual($0.key, name) })?.value
         }
         guard let opValue = field("op"), case .string(let opString) = opValue,
               let op = JSONPatchOperation.Op(rawValue: opString) else {
@@ -110,235 +130,66 @@ public struct JSONPatch: Equatable, Sendable {
         }
     }
 
-    private func resolveParentAndLast(_ pointer: JSONPointer, in doc: JSONValue, index: Int) throws -> (parent: JSONValue, last: String?) {
-        do {
-            return try pointer.resolveParentAndLast(in: doc)
-        } catch let e as JSONPointerError {
-            throw wrapPointerError(e, index: index)
-        }
-    }
-
-    private func applyOne(_ op: JSONPatchOperation, to doc: JSONValue, index: Int) throws -> JSONValue {
+    private func applyOne(_ op: JSONPatchOperation, to doc: inout JSONValue, index: Int,
+                          limits: inout ApplyLimits) throws {
         switch op.op {
         case .add:
-            return try applyAdd(op, to: doc, index: index)
+            guard let value = op.value else {
+                throw JSONPatchError(kind: .missingField, operationIndex: index, detail: "add has no value")
+            }
+            try checkPlacement(of: value, parentDepth: op.path.tokens.count, charge: false,
+                               limits: &limits, op: "add", index: index)
+            try add(value, at: op.path, in: &doc, index: index)
         case .remove:
-            return try applyRemove(op, to: doc, index: index)
+            _ = try remove(at: op.path, in: &doc, index: index)
         case .replace:
-            return try applyReplace(op, to: doc, index: index)
+            guard let value = op.value else {
+                throw JSONPatchError(kind: .missingField, operationIndex: index, detail: "replace has no value")
+            }
+            try checkPlacement(of: value, parentDepth: op.path.tokens.count, charge: false,
+                               limits: &limits, op: "replace", index: index)
+            try replace(with: value, at: op.path, in: &doc, index: index)
         case .move:
-            return try applyMove(op, to: doc, index: index)
+            try applyMove(op, to: &doc, index: index, limits: &limits)
         case .copy:
-            return try applyCopy(op, to: doc, index: index)
+            guard let from = op.from else {
+                throw JSONPatchError(kind: .missingField, operationIndex: index, detail: "copy has no from")
+            }
+            let copied = try resolve(from, in: doc, index: index)
+            try checkPlacement(of: copied, parentDepth: op.path.tokens.count, charge: true,
+                               limits: &limits, op: "copy", index: index)
+            try add(copied, at: op.path, in: &doc, index: index)
         case .test:
-            return try applyTest(op, to: doc, index: index)
-        }
-    }
-
-    private func applyAdd(_ op: JSONPatchOperation, to doc: JSONValue, index: Int) throws -> JSONValue {
-        guard let value = op.value else {
-            throw JSONPatchError(kind: .missingField, operationIndex: index, detail: "add has no value")
-        }
-        if op.path.tokens.isEmpty {
-            return value
-        }
-        let (parent, lastOpt) = try resolveParentAndLast(op.path, in: doc, index: index)
-        guard let last = lastOpt else {
-            throw JSONPatchError(kind: .targetDoesNotExist, operationIndex: index,
-                                 detail: "internal: no last token")
-        }
-        let newParent = try addInto(parent, last: last, value: value, index: index)
-        return try setParent(op.path.tokens.dropLast(), in: doc, to: newParent)
-    }
-
-    private func addInto(_ parent: JSONValue, last: String, value: JSONValue, index: Int) throws -> JSONValue {
-        if let entries = parent.objectValue {
-            var newEntries = entries
-            if let pos = newEntries.firstIndex(where: { $0.key == last }) {
-                newEntries[pos] = JSONMember(key: last, value: value)
-            } else {
-                newEntries.append(JSONMember(key: last, value: value))
+            guard let value = op.value else {
+                throw JSONPatchError(kind: .missingField, operationIndex: index, detail: "test has no value")
             }
-            return .object(newEntries)
-        }
-        if let arr = parent.arrayValue {
-            let insertAt: Int
-            if last == "-" {
-                insertAt = arr.count
-            } else {
-                guard let idx = JSONPointer.parseArrayIndex(last) else {
-                    throw JSONPatchError(kind: .invalidArrayIndex, operationIndex: index,
-                                         detail: "\u{201C}\(last)\u{201D} is not a valid array index")
-                }
-                guard idx <= arr.count else {
-                    throw JSONPatchError(kind: .invalidArrayIndex, operationIndex: index,
-                                         detail: "index \(idx) is greater than the array length \(arr.count)")
-                }
-                insertAt = idx
+            let target = try resolve(op.path, in: doc, index: index)
+            guard target == value else {
+                throw JSONPatchError(kind: .testFailed, operationIndex: index,
+                                     detail: "value at \(op.path.string) is not equal to the test value")
             }
-            var newArr = arr
-            newArr.insert(value, at: insertAt)
-            return .array(newArr)
         }
-        throw JSONPatchError(kind: .targetDoesNotExist, operationIndex: index,
-                             detail: "cannot add into a non-container")
     }
 
-    private func applyRemove(_ op: JSONPatchOperation, to doc: JSONValue, index: Int) throws -> JSONValue {
-        if op.path.tokens.isEmpty {
-            throw JSONPatchError(kind: .cannotModifyRoot, operationIndex: index,
-                                 detail: "cannot remove the root")
-        }
-        let (parent, lastOpt) = try resolveParentAndLast(op.path, in: doc, index: index)
-        guard let last = lastOpt else {
-            throw JSONPatchError(kind: .targetDoesNotExist, operationIndex: index,
-                                 detail: "internal: no last token")
-        }
-        let newParent = try removeFrom(parent, last: last, index: index)
-        return try setParent(op.path.tokens.dropLast(), in: doc, to: newParent)
-    }
-
-    private func removeFrom(_ parent: JSONValue, last: String, index: Int) throws -> JSONValue {
-        if let entries = parent.objectValue {
-            guard let pos = entries.firstIndex(where: { $0.key == last }) else {
-                throw JSONPatchError(kind: .targetDoesNotExist, operationIndex: index,
-                                     detail: "no member \u{201C}\(last)\u{201D} to remove")
-            }
-            var newEntries = entries
-            newEntries.remove(at: pos)
-            return .object(newEntries)
-        }
-        if let arr = parent.arrayValue {
-            guard last != "-", let idx = JSONPointer.parseArrayIndex(last), idx < arr.count else {
-                throw JSONPatchError(kind: .invalidArrayIndex, operationIndex: index,
-                                     detail: "\u{201C}\(last)\u{201D} is not a valid array index to remove")
-            }
-            var newArr = arr
-            newArr.remove(at: idx)
-            return .array(newArr)
-        }
-        throw JSONPatchError(kind: .targetDoesNotExist, operationIndex: index,
-                             detail: "cannot remove from a non-container")
-    }
-
-    private func applyReplace(_ op: JSONPatchOperation, to doc: JSONValue, index: Int) throws -> JSONValue {
-        guard let value = op.value else {
-            throw JSONPatchError(kind: .missingField, operationIndex: index, detail: "replace has no value")
-        }
-        if op.path.tokens.isEmpty {
-            return value
-        }
-        let (parent, lastOpt) = try resolveParentAndLast(op.path, in: doc, index: index)
-        guard let last = lastOpt else {
-            throw JSONPatchError(kind: .targetDoesNotExist, operationIndex: index,
-                                 detail: "internal: no last token")
-        }
-        let newParent = try replaceIn(parent, last: last, value: value, index: index)
-        return try setParent(op.path.tokens.dropLast(), in: doc, to: newParent)
-    }
-
-    private func replaceIn(_ parent: JSONValue, last: String, value: JSONValue, index: Int) throws -> JSONValue {
-        if let entries = parent.objectValue {
-            guard let pos = entries.firstIndex(where: { $0.key == last }) else {
-                throw JSONPatchError(kind: .targetDoesNotExist, operationIndex: index,
-                                     detail: "no member \u{201C}\(last)\u{201D} to replace")
-            }
-            var newEntries = entries
-            newEntries[pos] = JSONMember(key: last, value: value)
-            return .object(newEntries)
-        }
-        if let arr = parent.arrayValue {
-            guard last != "-", let idx = JSONPointer.parseArrayIndex(last), idx < arr.count else {
-                throw JSONPatchError(kind: .invalidArrayIndex, operationIndex: index,
-                                     detail: "\u{201C}\(last)\u{201D} is not a valid array index to replace")
-            }
-            var newArr = arr
-            newArr[idx] = value
-            return .array(newArr)
-        }
-        throw JSONPatchError(kind: .targetDoesNotExist, operationIndex: index,
-                             detail: "cannot replace inside a non-container")
-    }
-
-    private func applyMove(_ op: JSONPatchOperation, to doc: JSONValue, index: Int) throws -> JSONValue {
+    private func applyMove(_ op: JSONPatchOperation, to doc: inout JSONValue, index: Int,
+                           limits: inout ApplyLimits) throws {
         guard let from = op.from else {
             throw JSONPatchError(kind: .missingField, operationIndex: index, detail: "move has no from")
         }
         // The from location must not be a proper prefix of the path.
         if from.tokens.count < op.path.tokens.count &&
-            Array(op.path.tokens.prefix(from.tokens.count)) == from.tokens {
+            JSONPointer(tokens: Array(op.path.tokens.prefix(from.tokens.count))) == from {
             throw JSONPatchError(kind: .moveIntoChild, operationIndex: index,
                                  detail: "cannot move a value into one of its own children")
         }
-        // Resolve the value to move (must exist).
-        let moved = try resolve(from, in: doc, index: index)
-        // Remove it, then add it at the target.
-        var doc = doc
-        doc = try applyRemove(JSONPatchOperation(op: .remove, path: from), to: doc, index: index)
-        doc = try applyAdd(JSONPatchOperation(op: .add, path: op.path, value: moved), to: doc, index: index)
-        return doc
-    }
-
-    private func applyCopy(_ op: JSONPatchOperation, to doc: JSONValue, index: Int) throws -> JSONValue {
-        guard let from = op.from else {
-            throw JSONPatchError(kind: .missingField, operationIndex: index, detail: "copy has no from")
+        // The value must exist; then remove it and add it at the target.
+        let value = try resolve(from, in: doc, index: index)
+        if op.path.tokens.count > from.tokens.count {
+            // Moving a value deeper: check that its deepest part still fits.
+            try checkPlacement(of: value, parentDepth: op.path.tokens.count, charge: true,
+                               limits: &limits, op: "move", index: index)
         }
-        let copied = try resolve(from, in: doc, index: index)
-        return try applyAdd(JSONPatchOperation(op: .add, path: op.path, value: copied), to: doc, index: index)
-    }
-
-    private func applyTest(_ op: JSONPatchOperation, to doc: JSONValue, index: Int) throws -> JSONValue {
-        guard let value = op.value else {
-            throw JSONPatchError(kind: .missingField, operationIndex: index, detail: "test has no value")
-        }
-        let target = try resolve(op.path, in: doc, index: index)
-        guard target == value else {
-            throw JSONPatchError(kind: .testFailed, operationIndex: index,
-                                 detail: "value at \(op.path.string) is not equal to the test value")
-        }
-        return doc
-    }
-
-    // MARK: - Setting a parent back into the document
-
-    /// Replace the value at `parentPath` (a list of reference tokens) in
-    /// `doc` with `newParent`. The parent path addresses a container that
-    /// already exists in the document.
-    private func setParent(_ parentPath: ArraySlice<String>, in doc: JSONValue, to newParent: JSONValue) throws -> JSONValue {
-        let path = Array(parentPath)
-        if path.isEmpty {
-            return newParent
-        }
-        // Walk down to the parent's parent, then set the last token.
-        let (grandParent, lastOpt) = try JSONPointer(tokens: path).resolveParentAndLast(in: doc)
-        guard let last = lastOpt else {
-            throw JSONPatchError(kind: .targetDoesNotExist, operationIndex: -1,
-                                 detail: "internal: no last token in setParent")
-        }
-        let newGrandParent = try setMember(grandParent, last: last, value: newParent)
-        return try setParent(path.dropLast(), in: doc, to: newGrandParent)
-    }
-
-    private func setMember(_ parent: JSONValue, last: String, value: JSONValue) throws -> JSONValue {
-        if let entries = parent.objectValue {
-            guard let pos = entries.firstIndex(where: { $0.key == last }) else {
-                throw JSONPatchError(kind: .targetDoesNotExist, operationIndex: -1,
-                                     detail: "internal: parent member \u{201C}\(last)\u{201D} not found")
-            }
-            var newEntries = entries
-            newEntries[pos] = JSONMember(key: last, value: value)
-            return .object(newEntries)
-        }
-        if let arr = parent.arrayValue {
-            guard last != "-", let idx = JSONPointer.parseArrayIndex(last), idx < arr.count else {
-                throw JSONPatchError(kind: .invalidArrayIndex, operationIndex: -1,
-                                     detail: "internal: parent index \u{201C}\(last)\u{201D} not found")
-            }
-            var newArr = arr
-            newArr[idx] = value
-            return .array(newArr)
-        }
-        throw JSONPatchError(kind: .targetDoesNotExist, operationIndex: -1,
-                             detail: "internal: cannot set member in a non-container")
+        let moved = try remove(at: from, in: &doc, index: index)
+        try add(moved, at: op.path, in: &doc, index: index)
     }
 }

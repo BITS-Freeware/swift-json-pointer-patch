@@ -1,7 +1,7 @@
 import Foundation
 
 /// Errors thrown while parsing JSON text.
-public struct JSONParseError: Error, CustomStringConvertible {
+public struct JSONParseError: Error, CustomStringConvertible, Equatable, Sendable {
     public let message: String
     public let position: Int
     public init(message: String, position: Int) {
@@ -16,26 +16,36 @@ public struct JSONParseError: Error, CustomStringConvertible {
 /// The parser reads UTF-8 bytes directly so it can reject invalid UTF-8
 /// (a requirement of the JSONTestSuite `n_` cases) and enforce the exact
 /// RFC 8259 grammar.
-public struct JSONParser {
-    private let bytes: [UInt8]
-    private var index: Int = 0
+public struct JSONParser: Sendable {
+    let bytes: [UInt8]
+    var index: Int = 0
     private var depth: Int = 0
     private let allowDuplicateKeys: Bool
+    private let maxDepth: Int
 
-    /// The maximum nesting depth. The deepest valid case in the
+    /// The default maximum nesting depth. The deepest valid case in the
     /// JSONTestSuite is 500; 100,000 (an `n_` case) must be rejected.
     /// A limit of 1000 sits comfortably between the two and keeps the
     /// recursive parser from overflowing the stack on pathological input.
-    static let maxDepth = 1000
+    /// Callers can pass a different `maxDepth` to `parse`. Everything
+    /// else in the module that recurses (equality, hashing, the
+    /// serializer, diff) works on values this parser produced, values
+    /// `JSONPatch.apply` produced (it enforces the same limit), or values
+    /// the caller built.
+    public static let defaultMaxDepth = 1000
 
-    private init(_ bytes: [UInt8], allowDuplicateKeys: Bool = false) {
+    private init(_ bytes: [UInt8], allowDuplicateKeys: Bool = false, maxDepth: Int = JSONParser.defaultMaxDepth) {
         self.bytes = bytes
         self.allowDuplicateKeys = allowDuplicateKeys
+        self.maxDepth = maxDepth
     }
 
     /// Parse a single top-level JSON value from `text`.
-    public static func parse(_ text: String) throws -> JSONValue {
-        var parser = JSONParser(Array(text.utf8))
+    ///
+    /// Containers nested deeper than `maxDepth` throw a `JSONParseError`
+    /// instead of exhausting the stack.
+    public static func parse(_ text: String, maxDepth: Int = JSONParser.defaultMaxDepth) throws -> JSONValue {
+        var parser = JSONParser(Array(text.utf8), maxDepth: maxDepth)
         let value = try parser.parseValue()
         parser.skipWhitespace()
         guard parser.index == parser.bytes.count else {
@@ -45,8 +55,8 @@ public struct JSONParser {
     }
 
     /// Parse a single top-level JSON value from `data`.
-    public static func parse(_ data: Data) throws -> JSONValue {
-        var parser = JSONParser(Array(data))
+    public static func parse(_ data: Data, maxDepth: Int = JSONParser.defaultMaxDepth) throws -> JSONValue {
+        var parser = JSONParser(Array(data), maxDepth: maxDepth)
         let value = try parser.parseValue()
         parser.skipWhitespace()
         guard parser.index == parser.bytes.count else {
@@ -75,7 +85,7 @@ public struct JSONParser {
     /// Enter a container (object or array), enforcing the depth limit.
     private mutating func enterContainer() throws {
         depth += 1
-        if depth > Self.maxDepth {
+        if depth > maxDepth {
             throw JSONParseError(message: "nesting too deep", position: index)
         }
     }
@@ -117,7 +127,7 @@ public struct JSONParser {
         defer { depth -= 1 }
         index += 1 // consume '{'
         var entries: [JSONMember] = []
-        var seenKeys = Set<String>()
+        var seenKeys = Set<ScalarKey>()
         skipWhitespace()
         if index < bytes.count, bytes[index] == UInt8(ascii: "}") {
             index += 1
@@ -129,7 +139,7 @@ public struct JSONParser {
                 throw JSONParseError(message: "expected string key", position: index)
             }
             let key = try parseString()
-            if !allowDuplicateKeys, !seenKeys.insert(key).inserted {
+            if !allowDuplicateKeys, !seenKeys.insert(ScalarKey(key)).inserted {
                 throw JSONParseError(message: "duplicate key", position: index)
             }
             skipWhitespace()
@@ -280,70 +290,6 @@ public struct JSONParser {
             value = value * 16 + digit
         }
         return value
-    }
-
-    // MARK: - Number
-
-    private mutating func parseNumber() throws -> JSONValue {
-        let start = index
-        // Optional minus.
-        if index < bytes.count, bytes[index] == UInt8(ascii: "-") {
-            index += 1
-        }
-        // Integer part: '0' or [1-9][0-9]*.
-        guard index < bytes.count else {
-            throw JSONParseError(message: "invalid number", position: start)
-        }
-        if bytes[index] == UInt8(ascii: "0") {
-            index += 1
-        } else if bytes[index] >= UInt8(ascii: "1"), bytes[index] <= UInt8(ascii: "9") {
-            index += 1
-            while index < bytes.count, bytes[index] >= UInt8(ascii: "0"), bytes[index] <= UInt8(ascii: "9") {
-                index += 1
-            }
-        } else {
-            throw JSONParseError(message: "invalid number", position: start)
-        }
-        // Fractional part.
-        var hasFraction = false
-        if index < bytes.count, bytes[index] == UInt8(ascii: ".") {
-            hasFraction = true
-            index += 1
-            guard index < bytes.count, bytes[index] >= UInt8(ascii: "0"), bytes[index] <= UInt8(ascii: "9") else {
-                throw JSONParseError(message: "invalid number fraction", position: index)
-            }
-            while index < bytes.count, bytes[index] >= UInt8(ascii: "0"), bytes[index] <= UInt8(ascii: "9") {
-                index += 1
-            }
-        }
-        // Exponent part.
-        var hasExponent = false
-        if index < bytes.count, bytes[index] == UInt8(ascii: "e") || bytes[index] == UInt8(ascii: "E") {
-            hasExponent = true
-            index += 1
-            if index < bytes.count, bytes[index] == UInt8(ascii: "+") || bytes[index] == UInt8(ascii: "-") {
-                index += 1
-            }
-            guard index < bytes.count, bytes[index] >= UInt8(ascii: "0"), bytes[index] <= UInt8(ascii: "9") else {
-                throw JSONParseError(message: "invalid number exponent", position: index)
-            }
-            while index < bytes.count, bytes[index] >= UInt8(ascii: "0"), bytes[index] <= UInt8(ascii: "9") {
-                index += 1
-            }
-        }
-        let token = String(decoding: bytes[start..<index], as: UTF8.self)
-        // Keep integers and decimals apart (docs/decisions/0002): a token
-        // with no fractional or exponent part that fits in Int64 is an
-        // exact integer; everything else is a Double.
-        if !hasFraction && !hasExponent {
-            if let i = Int64(token) {
-                return .number(JSONNumber(int: i))
-            }
-        }
-        guard let value = Double(token) else {
-            throw JSONParseError(message: "invalid number", position: start)
-        }
-        return .number(JSONNumber(double: value))
     }
 
     // MARK: - Whitespace and UTF-8
