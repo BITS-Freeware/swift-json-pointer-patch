@@ -15,7 +15,7 @@ records whatever the implementation does.
 A JSON number is stored as `JSONNumber`, an enum with two cases:
 
 - `.int(Int64)` — for numbers with no fractional or exponent part that
-  fit in 64 bits. These are exact.
+  fit in `Int64`. These are exact.
 - `.double(Double)` — for every other number (fractional part, exponent,
   or an integer too large for `Int64`).
 

@@ -79,7 +79,7 @@ silent change to the parser is caught.
 | `i_structure_UTF-8_BOM_empty_object.json` | rejected: not UTF-8 (BOM) |
 
 Notes on the number cases: integers that fit in `Int64` are kept exact;
-anything else (fraction, exponent, or an integer too large for 64 bits) is a
+anything else (fraction, exponent, or an integer outside the `Int64` range) is a
 `Double`. Overflow to `±inf` serializes as `null` (only reachable through
 these `i_` cases); underflow to `0` serializes as `0`. See
 `docs/decisions/0002-number-representation.md`.

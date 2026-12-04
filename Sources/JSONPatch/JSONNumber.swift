@@ -1,8 +1,8 @@
 /// A JSON number, keeping integers and decimals apart.
 ///
-/// Integers that fit in 64 bits are stored exactly as `Int64`; every
-/// other number (fractional part, exponent, or an integer too large for
-/// 64 bits) is stored as a `Double`. See `docs/decisions/0002`.
+/// Integers in the `Int64` range are stored exactly as `Int64`; every
+/// other number (fractional part, exponent, or an integer outside the
+/// `Int64` range) is stored as a `Double`. See `docs/decisions/0002`.
 public struct JSONNumber: Equatable, Hashable, Sendable, CustomStringConvertible {
     public enum Kind: Equatable, Hashable, Sendable {
         case int(Int64)

@@ -70,8 +70,9 @@ let pretty  = JSONSerializer.serializePretty(value)
 
 The parser is strict: it rejects duplicate object keys, numbers that
 overflow `Double` (such as `1e999`), and nesting deeper than 1,000
-(change it with `JSONParser.parse(_:maxDepth:)`). Integers that fit in
-64 bits are exact and compare exactly; larger integers become `Double`.
+(change it with `JSONParser.parse(_:maxDepth:)`). Integers in the `Int64`
+range are exact and compare exactly; larger integers (even ones that fit an
+unsigned 64-bit integer) become `Double`.
 Keys and strings compare by Unicode code point, not canonical equivalence.
 
 ## JSON Pointer (RFC 6901)
