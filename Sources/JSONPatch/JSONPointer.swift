@@ -268,7 +268,11 @@ public struct JSONPointer: Equatable, Hashable, Sendable {
             bytes.append(input[i])
             i += 1
         }
-        return String(bytes: bytes, encoding: .utf8)
+        // Decode without Foundation: `String(bytes:encoding:)` drops a
+        // leading U+FEFF as if it were a byte order mark. Invalid UTF-8
+        // decodes to U+FFFD, which changes the bytes.
+        let decoded = String(decoding: bytes, as: UTF8.self)
+        return decoded.utf8.elementsEqual(bytes) ? decoded : nil
     }
 
     private static func hexValue(_ b: UInt8) -> Int? {
