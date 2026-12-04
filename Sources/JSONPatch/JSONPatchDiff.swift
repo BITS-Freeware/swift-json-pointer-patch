@@ -31,14 +31,18 @@ extension JSONPatch {
 
     private static func diffValues(from: JSONValue, to: JSONValue,
                                    path: [String], maxCells: Int, into ops: inout [JSONPatchOperation]) {
-        if from == to { return }
+        // Objects are not compared up front: comparing every subtree at
+        // every level costs size times depth. Recursing member by member
+        // visits each value once, and an equal pair simply emits nothing.
         switch (from, to) {
         case (.object, .object):
             diffObjects(from: from, to: to, path: path, maxCells: maxCells, into: &ops)
         case (.array, .array):
             diffArrays(from: from, to: to, path: path, maxCells: maxCells, into: &ops)
         default:
-            ops.append(JSONPatchOperation(op: .replace, path: JSONPointer(tokens: path), value: to))
+            if from != to {
+                ops.append(JSONPatchOperation(op: .replace, path: JSONPointer(tokens: path), value: to))
+            }
         }
     }
 
@@ -63,9 +67,7 @@ extension JSONPatch {
                                               value: member.value))
                 continue
             }
-            if old != member.value {
-                diffValues(from: old, to: member.value, path: path + [member.key], maxCells: maxCells, into: &ops)
-            }
+            diffValues(from: old, to: member.value, path: path + [member.key], maxCells: maxCells, into: &ops)
         }
         // Remove members that `from` has and `to` does not, in `from`'s
         // order (order does not matter for objects, but it keeps the
@@ -129,28 +131,63 @@ extension JSONPatch {
 
     // MARK: - LCS
 
+    /// An array element keyed by its hash, so equal elements can be
+    /// grouped with one full comparison each.
+    private struct ElementKey: Hashable {
+        let value: JSONValue
+        let hash: Int
+
+        static func == (lhs: ElementKey, rhs: ElementKey) -> Bool {
+            lhs.hash == rhs.hash && lhs.value == rhs.value
+        }
+
+        func hash(into hasher: inout Hasher) {
+            hasher.combine(hash)
+        }
+    }
+
     /// The matched (fromIndex, toIndex) pairs of a common subsequence of
     /// `a` and `b`, in order: the longest one, unless the table would
     /// exceed `maxCells`, in which case only the equal prefix and suffix
     /// are matched. Elements compare with RFC 6902 section 4.6 equality.
+    ///
+    /// Each element is hashed once and the elements are grouped into
+    /// classes of equal values, so the LCS table compares small integers
+    /// and the cost does not grow with the size of the elements.
     private static func lcsAlignment(_ a: [JSONValue], _ b: [JSONValue], maxCells: Int) -> [(Int, Int)] {
+        let ha = a.map { $0.hashValue }
+        let hb = b.map { $0.hashValue }
+        func same(_ i: Int, _ j: Int) -> Bool { ha[i] == hb[j] && a[i] == b[j] }
+
         // Match the common prefix and suffix directly.
         var prefix = 0
-        while prefix < a.count, prefix < b.count, a[prefix] == b[prefix] { prefix += 1 }
+        while prefix < a.count, prefix < b.count, same(prefix, prefix) { prefix += 1 }
         var suffix = 0
         while suffix < a.count - prefix, suffix < b.count - prefix,
-              a[a.count - 1 - suffix] == b[b.count - 1 - suffix] { suffix += 1 }
+              same(a.count - 1 - suffix, b.count - 1 - suffix) { suffix += 1 }
 
         var result: [(Int, Int)] = (0..<prefix).map { ($0, $0) }
         let n = a.count - prefix - suffix
         let m = b.count - prefix - suffix
         if n > 0, m > 0, n <= maxCells / m {
+            // Number the distinct values of the two middle sections.
+            var classes: [ElementKey: Int32] = [:]
+            func classOf(_ v: JSONValue, _ h: Int) -> Int32 {
+                let key = ElementKey(value: v, hash: h)
+                if let c = classes[key] { return c }
+                let c = Int32(truncatingIfNeeded: classes.count)
+                classes[key] = c
+                return c
+            }
+            let ca = (0..<n).map { classOf(a[prefix + $0], ha[prefix + $0]) }
+            let cb = (0..<m).map { classOf(b[prefix + $0], hb[prefix + $0]) }
+
             // dp[i * (m + 1) + j] = LCS length of the middle a[i...] and b[j...].
             let width = m + 1
             var dp = [Int32](repeating: 0, count: (n + 1) * width)
             for i in stride(from: n - 1, through: 0, by: -1) {
                 for j in stride(from: m - 1, through: 0, by: -1) {
-                    if a[prefix + i] == b[prefix + j] {
+                    if ca[i] == cb[j] {
                         dp[i * width + j] = dp[(i + 1) * width + j + 1] + 1
                     } else {
                         dp[i * width + j] = max(dp[(i + 1) * width + j], dp[i * width + j + 1])
@@ -160,7 +197,7 @@ extension JSONPatch {
             var i = 0
             var j = 0
             while i < n && j < m {
-                if a[prefix + i] == b[prefix + j] {
+                if ca[i] == cb[j] {
                     result.append((prefix + i, prefix + j))
                     i += 1
                     j += 1

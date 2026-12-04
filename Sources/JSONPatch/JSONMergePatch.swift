@@ -130,7 +130,15 @@ public struct JSONMergePatch: Equatable, Sendable {
                 }
                 continue
             }
-            if existing == nil || existing != member.value {
+            if let existing, case .object = existing, case .object = member.value {
+                // Recurse without comparing first (comparing every subtree
+                // at every level costs size times depth); an empty
+                // sub-patch means the member is unchanged.
+                let sub = try build(from: existing, to: member.value,
+                                    path: path + [member.key], strict: strict)
+                if case .object(let subMembers) = sub, subMembers.isEmpty { continue }
+                result.append(JSONMember(key: member.key, value: sub))
+            } else if existing == nil || existing != member.value {
                 let sub = try build(from: existing ?? .null, to: member.value,
                                     path: path + [member.key], strict: strict)
                 result.append(JSONMember(key: member.key, value: sub))

@@ -99,4 +99,49 @@ final class VerificationTests: XCTestCase {
         XCTAssertEqual(doc, before)
         XCTAssertEqual(JSONSerializer.serialize(doc), #"{"a":[1,2],"b":{}}"#)
     }
+
+    // MARK: - Cost on deep or wide documents
+
+    /// An object chain `depth` deep with `width` scalar siblings per level.
+    private func comb(depth: Int, width: Int, leaf: Int) -> JSONValue {
+        var v = int(leaf)
+        for _ in 0..<depth {
+            var members = (0..<width).map { JSONMember(key: "s\($0)", value: int($0)) }
+            members.append(JSONMember(key: "c", value: v))
+            v = .object(members)
+        }
+        return v
+    }
+
+    func testDiffOfDeepDocumentIsLinear() throws {
+        // Comparing every subtree at every level was quadratic in depth.
+        let a = comb(depth: 600, width: 40, leaf: 1)
+        let b = comb(depth: 600, width: 40, leaf: 2)
+        let start = Date()
+        let patch = JSONPatch.diff(from: a, to: b)
+        XCTAssertLessThan(Date().timeIntervalSince(start), 5)
+        XCTAssertEqual(patch.operations.count, 1)
+        XCTAssertEqual(try patch.apply(to: a), b)
+    }
+
+    func testMergePatchCreateOfDeepDocumentIsLinear() throws {
+        let a = comb(depth: 600, width: 40, leaf: 1)
+        let b = comb(depth: 600, width: 40, leaf: 2)
+        let start = Date()
+        let patch = try JSONMergePatch.createExact(from: a, to: b)
+        XCTAssertLessThan(Date().timeIntervalSince(start), 5)
+        XCTAssertEqual(JSONMergePatch(patch).apply(to: a), b)
+    }
+
+    func testArrayDiffCostDoesNotScaleWithElementSize() throws {
+        // Every element differs from every other only at its end, so each
+        // LCS cell used to cost a full element comparison.
+        func element(_ tag: Int) -> JSONValue { .array(Array(repeating: int(7), count: 600) + [int(tag)]) }
+        let a = JSONValue.array((0..<500).map { element($0 * 2) })
+        let b = JSONValue.array((0..<500).map { element($0 * 2 + 1) })
+        let start = Date()
+        let patch = JSONPatch.diff(from: a, to: b)
+        XCTAssertLessThan(Date().timeIntervalSince(start), 5)
+        XCTAssertEqual(try patch.apply(to: a), b)
+    }
 }
