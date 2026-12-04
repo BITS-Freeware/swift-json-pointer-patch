@@ -24,20 +24,20 @@ extension JSONPatch {
             try body(&node)
             return
         }
-        switch node {
-        case .object(var members):
+        if var members = node.takeObject() {
             guard let pos = members.firstIndex(where: { jsonStringsEqual($0.key, token) }) else {
+                node = .object(members)
                 throw wrap(JSONPointerError(kind: .missingKey, token: token, pointer: path.string), index)
             }
-            node = .null
             var child = members[pos].value
-            members[pos] = JSONMember(key: token, value: .null)
+            members[pos] = JSONMember(key: members[pos].key, value: .null)
             defer {
                 members[pos] = JSONMember(key: members[pos].key, value: child)
                 node = .object(members)
             }
             try descend(&child, tokens: tokens.dropFirst(), path: path, index: index, body)
-        case .array(var elements):
+        } else if var elements = node.takeArray() {
+            defer { node = .array(elements) }
             if token == "-" {
                 throw wrap(JSONPointerError(kind: .pastEnd, token: token, pointer: path.string), index)
             }
@@ -47,15 +47,11 @@ extension JSONPatch {
             guard i < elements.count else {
                 throw wrap(JSONPointerError(kind: .indexOutOfRange, token: token, pointer: path.string), index)
             }
-            node = .null
             var child = elements[i]
             elements[i] = .null
-            defer {
-                elements[i] = child
-                node = .array(elements)
-            }
+            defer { elements[i] = child }
             try descend(&child, tokens: tokens.dropFirst(), path: path, index: index, body)
-        default:
+        } else {
             throw wrap(JSONPointerError(kind: .wrongType, token: token, pointer: path.string), index)
         }
     }
@@ -73,16 +69,15 @@ extension JSONPatch {
             return
         }
         try withParent(of: path, in: &doc, index: index) { parent, last in
-            switch parent {
-            case .object(var members):
-                parent = .null
+            if var members = parent.takeObject() {
                 defer { parent = .object(members) }
                 if let pos = members.firstIndex(where: { jsonStringsEqual($0.key, last) }) {
                     members[pos] = JSONMember(key: last, value: value)
                 } else {
                     members.append(JSONMember(key: last, value: value))
                 }
-            case .array(var elements):
+            } else if var elements = parent.takeArray() {
+                defer { parent = .array(elements) }
                 let insertAt: Int
                 if last == "-" {
                     insertAt = elements.count
@@ -97,10 +92,8 @@ extension JSONPatch {
                     }
                     insertAt = idx
                 }
-                parent = .null
                 elements.insert(value, at: insertAt)
-                parent = .array(elements)
-            default:
+            } else {
                 throw JSONPatchError(kind: .targetDoesNotExist, operationIndex: index,
                                      detail: "cannot add into a non-container")
             }
@@ -115,24 +108,21 @@ extension JSONPatch {
         }
         var removed = JSONValue.null
         try withParent(of: path, in: &doc, index: index) { parent, last in
-            switch parent {
-            case .object(var members):
+            if var members = parent.takeObject() {
+                defer { parent = .object(members) }
                 guard let pos = members.firstIndex(where: { jsonStringsEqual($0.key, last) }) else {
                     throw JSONPatchError(kind: .targetDoesNotExist, operationIndex: index,
                                          detail: "no member \u{201C}\(last)\u{201D} to remove")
                 }
-                parent = .null
                 removed = members.remove(at: pos).value
-                parent = .object(members)
-            case .array(var elements):
+            } else if var elements = parent.takeArray() {
+                defer { parent = .array(elements) }
                 guard last != "-", let idx = JSONPointer.parseArrayIndex(last), idx < elements.count else {
                     throw JSONPatchError(kind: .invalidArrayIndex, operationIndex: index,
                                          detail: "\u{201C}\(last)\u{201D} is not a valid array index to remove")
                 }
-                parent = .null
                 removed = elements.remove(at: idx)
-                parent = .array(elements)
-            default:
+            } else {
                 throw JSONPatchError(kind: .targetDoesNotExist, operationIndex: index,
                                      detail: "cannot remove from a non-container")
             }
@@ -146,27 +136,43 @@ extension JSONPatch {
             return
         }
         try withParent(of: path, in: &doc, index: index) { parent, last in
-            switch parent {
-            case .object(var members):
+            if var members = parent.takeObject() {
+                defer { parent = .object(members) }
                 guard let pos = members.firstIndex(where: { jsonStringsEqual($0.key, last) }) else {
                     throw JSONPatchError(kind: .targetDoesNotExist, operationIndex: index,
                                          detail: "no member \u{201C}\(last)\u{201D} to replace")
                 }
-                parent = .null
                 members[pos] = JSONMember(key: members[pos].key, value: value)
-                parent = .object(members)
-            case .array(var elements):
+            } else if var elements = parent.takeArray() {
+                defer { parent = .array(elements) }
                 guard last != "-", let idx = JSONPointer.parseArrayIndex(last), idx < elements.count else {
                     throw JSONPatchError(kind: .invalidArrayIndex, operationIndex: index,
                                          detail: "\u{201C}\(last)\u{201D} is not a valid array index to replace")
                 }
-                parent = .null
                 elements[idx] = value
-                parent = .array(elements)
-            default:
+            } else {
                 throw JSONPatchError(kind: .targetDoesNotExist, operationIndex: index,
                                      detail: "cannot replace inside a non-container")
             }
         }
+    }
+}
+
+extension JSONValue {
+    /// Move the array payload out and leave `.null` behind, so the caller
+    /// holds the only reference to the buffer and can edit it in place.
+    /// (Binding the payload in a `switch` keeps a second reference alive
+    /// for the whole case body, which made every edit copy the array.)
+    mutating func takeArray() -> [JSONValue]? {
+        guard case .array(let elements) = self else { return nil }
+        self = .null
+        return elements
+    }
+
+    /// Like `takeArray()`, for an object's members.
+    mutating func takeObject() -> [JSONMember]? {
+        guard case .object(let members) = self else { return nil }
+        self = .null
+        return members
     }
 }

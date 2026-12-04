@@ -144,4 +144,27 @@ final class VerificationTests: XCTestCase {
         XCTAssertLessThan(Date().timeIntervalSince(start), 5)
         XCTAssertEqual(try patch.apply(to: a), b)
     }
+
+    func testLongPatchesEditInPlace() throws {
+        // Every edit used to copy the container it changed, so these were
+        // quadratic: this test took over 10 s in a debug build.
+        let n = 30_000
+        let appends = (0..<n).map {
+            JSONPatchOperation(op: .add, path: JSONPointer(tokens: ["l", "-"]), value: int($0))
+        }
+        let replaces = (0..<n).map {
+            JSONPatchOperation(op: .replace, path: JSONPointer(tokens: ["l", String($0 % 100), "0"]), value: int($0))
+        }
+        let removes = (0..<n).map {
+            JSONPatchOperation(op: .remove, path: JSONPointer(tokens: ["l", String(n + 99 - $0)]))
+        }
+        let doc = JSONValue.object([JSONMember(key: "l", value: .array((0..<100).map { _ in .array([.null]) }))])
+        let start = Date()
+        let grown = try JSONPatch(operations: appends + replaces).apply(to: doc)
+        let shrunk = try JSONPatch(operations: removes).apply(to: grown)
+        XCTAssertLessThan(Date().timeIntervalSince(start), 5)
+        XCTAssertEqual(grown.member("l")?.arrayValue?.count, n + 100)
+        XCTAssertEqual(shrunk.member("l")?.arrayValue?.count, 100)
+        XCTAssertEqual(try JSONPointer(string: "/l/99/0").resolve(in: shrunk), int(n - 1))
+    }
 }
