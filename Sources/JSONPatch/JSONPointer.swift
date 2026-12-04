@@ -5,8 +5,8 @@ import Foundation
 /// Every error names the reference token that failed, so callers can
 /// report a precise cause. `token` is `nil` only for a whole-pointer
 /// syntax error that is not tied to a single token.
-public struct JSONPointerError: Error, CustomStringConvertible {
-    public enum Kind: Equatable {
+public struct JSONPointerError: Error, CustomStringConvertible, Sendable {
+    public enum Kind: Equatable, Sendable {
         /// The pointer text is not valid JSON Pointer syntax.
         case invalidSyntax
         /// An object has no member with the given key.
@@ -63,6 +63,17 @@ public struct JSONPointer: Equatable, Hashable, Sendable {
     /// The original pointer text, kept for error messages.
     private let pointer: String
 
+    /// Pointers are equal when their tokens have the same code points.
+    public static func == (lhs: JSONPointer, rhs: JSONPointer) -> Bool {
+        lhs.tokens.count == rhs.tokens.count
+            && zip(lhs.tokens, rhs.tokens).allSatisfy { jsonStringsEqual($0, $1) }
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(tokens.count)
+        for t in tokens { hasher.combine(ScalarKey(t)) }
+    }
+
     /// Create a pointer from already-unescaped reference tokens.
     /// The `string` and `uriFragment` forms are derived from these.
     public init(tokens: [String]) {
@@ -81,12 +92,43 @@ public struct JSONPointer: Equatable, Hashable, Sendable {
             self.tokens = []
             return
         }
-        guard string.hasPrefix("/") else {
+        // Work on UTF-8 bytes: "/" and "~" are ASCII, and a Character
+        // (grapheme cluster) test would treat "/" plus a combining mark
+        // as a different character.
+        let bytes = Array(string.utf8)
+        guard bytes.first == UInt8(ascii: "/") else {
             throw JSONPointerError(kind: .invalidSyntax, token: nil, pointer: string)
         }
-        let parts = string.components(separatedBy: "/")
-        // parts[0] is the empty string before the leading "/".
-        self.tokens = parts.dropFirst().map { Self.unescapeToken($0) }
+        var tokens: [String] = []
+        var current: [UInt8] = []
+        var i = 1
+        while i < bytes.count {
+            let b = bytes[i]
+            if b == UInt8(ascii: "/") {
+                tokens.append(String(decoding: current, as: UTF8.self))
+                current.removeAll(keepingCapacity: true)
+            } else if b == UInt8(ascii: "~") {
+                // RFC 6901 section 3: "~" must be followed by "0" or "1".
+                guard i + 1 < bytes.count else {
+                    throw JSONPointerError(kind: .invalidSyntax, token: String(decoding: current + [b], as: UTF8.self),
+                                           pointer: string)
+                }
+                switch bytes[i + 1] {
+                case UInt8(ascii: "0"): current.append(UInt8(ascii: "~"))
+                case UInt8(ascii: "1"): current.append(UInt8(ascii: "/"))
+                default:
+                    throw JSONPointerError(kind: .invalidSyntax,
+                                           token: String(decoding: current + [b, bytes[i + 1]], as: UTF8.self),
+                                           pointer: string)
+                }
+                i += 1
+            } else {
+                current.append(b)
+            }
+            i += 1
+        }
+        tokens.append(String(decoding: current, as: UTF8.self))
+        self.tokens = tokens
     }
 
     /// Parse the URI fragment identifier representation (RFC 6901
@@ -95,11 +137,14 @@ public struct JSONPointer: Equatable, Hashable, Sendable {
     ///
     /// The percent-encoding is decoded before the pointer is parsed.
     public init(uriFragment: String) throws {
-        guard uriFragment.hasPrefix("#") else {
+        guard uriFragment.utf8.first == UInt8(ascii: "#") else {
             throw JSONPointerError(kind: .invalidSyntax, token: nil, pointer: uriFragment)
         }
-        let rest = String(uriFragment.dropFirst())
-        let decoded = Self.percentDecode(rest)
+        let rest = String(decoding: Array(uriFragment.utf8.dropFirst()), as: UTF8.self)
+        guard let decoded = Self.percentDecode(rest) else {
+            // The percent-decoded bytes are not valid UTF-8.
+            throw JSONPointerError(kind: .invalidSyntax, token: nil, pointer: uriFragment)
+        }
         try self.init(string: decoded)
     }
 
@@ -157,7 +202,7 @@ public struct JSONPointer: Equatable, Hashable, Sendable {
     private func step(_ current: JSONValue, token: String) throws -> JSONValue {
         switch current {
         case .object(let members):
-            if let m = members.first(where: { $0.key == token }) {
+            if let m = members.first(where: { jsonStringsEqual($0.key, token) }) {
                 return m.value
             }
             throw JSONPointerError(kind: .missingKey, token: token, pointer: pointer)
@@ -193,14 +238,6 @@ public struct JSONPointer: Equatable, Hashable, Sendable {
 
     // MARK: - Escaping
 
-    /// Unescape a reference token: `~1` becomes `/`, then `~0` becomes
-    /// `~`. The order matters so that `~01` becomes `~1`, not `/`.
-    private static func unescapeToken(_ token: String) -> String {
-        var s = token.replacingOccurrences(of: "~1", with: "/")
-        s = s.replacingOccurrences(of: "~0", with: "~")
-        return s
-    }
-
     /// Escape a reference token for the JSON string representation:
     /// `~` becomes `~0`, then `/` becomes `~1`. The order matters so
     /// that a literal `~1` in the key becomes `~01`, not `~1` (which
@@ -215,25 +252,32 @@ public struct JSONPointer: Equatable, Hashable, Sendable {
 
     /// Percent-decode a string (used by the URI fragment form). Each
     /// `%XX` becomes a byte; literal characters contribute their UTF-8
-    /// bytes. The accumulated bytes are interpreted as UTF-8.
-    private static func percentDecode(_ s: String) -> String {
+    /// bytes. Returns `nil` if the bytes are not valid UTF-8.
+    private static func percentDecode(_ s: String) -> String? {
+        let input = Array(s.utf8)
         var bytes = [UInt8]()
-        let chars = Array(s)
+        bytes.reserveCapacity(input.count)
         var i = 0
-        while i < chars.count {
-            let ch = chars[i]
-            if ch == "%", i + 2 < chars.count {
-                let hex = String(chars[i + 1...i + 2])
-                if let v = UInt8(hex, radix: 16) {
-                    bytes.append(v)
-                    i += 3
-                    continue
-                }
+        while i < input.count {
+            if input[i] == UInt8(ascii: "%"), i + 2 < input.count,
+               let hi = hexValue(input[i + 1]), let lo = hexValue(input[i + 2]) {
+                bytes.append(UInt8(hi << 4 | lo))
+                i += 3
+                continue
             }
-            bytes.append(contentsOf: String(ch).utf8)
+            bytes.append(input[i])
             i += 1
         }
-        return String(decoding: bytes, as: UTF8.self)
+        return String(bytes: bytes, encoding: .utf8)
+    }
+
+    private static func hexValue(_ b: UInt8) -> Int? {
+        switch b {
+        case UInt8(ascii: "0")...UInt8(ascii: "9"): return Int(b - UInt8(ascii: "0"))
+        case UInt8(ascii: "a")...UInt8(ascii: "f"): return Int(b - UInt8(ascii: "a")) + 10
+        case UInt8(ascii: "A")...UInt8(ascii: "F"): return Int(b - UInt8(ascii: "A")) + 10
+        default: return nil
+        }
     }
 
     /// Percent-encode a string for the URI fragment form. Characters

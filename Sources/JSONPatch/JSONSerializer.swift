@@ -1,7 +1,7 @@
 import Foundation
 
 /// A JSON serializer producing compact or pretty-printed text.
-public struct JSONSerializer {
+public struct JSONSerializer: Sendable {
     /// Serialize `value` to a compact JSON string.
     public static func serialize(_ value: JSONValue) -> String {
         var out = ""

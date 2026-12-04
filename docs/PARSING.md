@@ -43,11 +43,11 @@ silent change to the parser is caught.
 | Case | Outcome |
 | --- | --- |
 | `i_number_double_huge_neg_exp.json` | parsed → `[0]` |
-| `i_number_huge_exp.json` | parsed → `[null]` |
-| `i_number_neg_int_huge_exp.json` | parsed → `[null]` |
-| `i_number_pos_double_huge_exp.json` | parsed → `[null]` |
-| `i_number_real_neg_overflow.json` | parsed → `[null]` |
-| `i_number_real_pos_overflow.json` | parsed → `[null]` |
+| `i_number_huge_exp.json` | rejected (number out of range) |
+| `i_number_neg_int_huge_exp.json` | rejected (number out of range) |
+| `i_number_pos_double_huge_exp.json` | rejected (number out of range) |
+| `i_number_real_neg_overflow.json` | rejected (number out of range) |
+| `i_number_real_pos_overflow.json` | rejected (number out of range) |
 | `i_number_real_underflow.json` | parsed → `[0]` |
 | `i_number_too_big_neg_int.json` | parsed → `[-1.2312312312312312e+29]` |
 | `i_number_too_big_pos_int.json` | parsed → `[1e+20]` |

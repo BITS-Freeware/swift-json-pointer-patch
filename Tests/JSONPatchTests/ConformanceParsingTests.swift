@@ -82,11 +82,11 @@ final class ConformanceParsingTests: XCTestCase {
 
     private let iOutcomes: [String: Outcome] = [
         "i_number_double_huge_neg_exp.json": .parsed,
-        "i_number_huge_exp.json": .parsed,
-        "i_number_neg_int_huge_exp.json": .parsed,
-        "i_number_pos_double_huge_exp.json": .parsed,
-        "i_number_real_neg_overflow.json": .parsed,
-        "i_number_real_pos_overflow.json": .parsed,
+        "i_number_huge_exp.json": .rejected,
+        "i_number_neg_int_huge_exp.json": .rejected,
+        "i_number_pos_double_huge_exp.json": .rejected,
+        "i_number_real_neg_overflow.json": .rejected,
+        "i_number_real_pos_overflow.json": .rejected,
         "i_number_real_underflow.json": .parsed,
         "i_number_too_big_neg_int.json": .parsed,
         "i_number_too_big_pos_int.json": .parsed,
