@@ -55,6 +55,10 @@ The suite marks 4 cases `disabled`; they are skipped and pinned in
 
 Newest first; older entries move to `docs/LOG.md`.
 
+- 2026-12-04: Verification pass: `apply` limits (`maxDepth`,
+  `maxCopiedNodes`), in-place edits that really are in place, linear diff
+  and merge-patch creation on deep input, U+FEFF fragment fix, seeded
+  property and fuzz tests. `check.sh` green (155 test methods).
 - 2026-12-04: Audit fixes: exact Int64 equality, code point keys, strict
   pointer escapes, out-of-range numbers rejected, in-place patch apply,
   bounded diff, `createExact`, RFC 7396 docs, `Sendable`, license texts,

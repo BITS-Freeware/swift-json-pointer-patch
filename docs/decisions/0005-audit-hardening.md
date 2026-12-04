@@ -23,11 +23,29 @@ quadratic time or memory.
   middle is removed and re-added.
 - `JSONMergePatch.createExact` throws when the target needs an explicit
   `null`; `create` keeps its non-throwing behaviour.
+- `JSONPatch.apply` enforces two limits (added in a later verification
+  pass): no operation may nest a value deeper than `maxDepth` (default
+  1000, the parser's limit), and `copy` operations may duplicate at most
+  `maxCopiedNodes` values in total (default 1,000,000). A `move` into a
+  deeper position counts the moved values against the same budget,
+  because their depth has to be measured. Without these, about 20 root
+  copies build a document of a million values, and `add`/`copy`/`move`
+  can stack parsed values past the depth the recursive code handles.
+- `diff` and `JSONMergePatch.create` recurse member by member instead of
+  comparing whole subtrees first (which cost size times depth), and the
+  array LCS numbers equal elements once and compares those numbers.
 
 ## Consequences
 
 - Inputs such as `1e999` that used to parse now throw `JSONParseError`.
 - Pointers such as `/a~` that used to parse now throw.
 - Integers of 2^64 or more still become `Double` and lose precision.
+- Patches that copy more than a million values, or build documents deeper
+  than 1000 levels, now fail with `.limitExceeded` unless the caller
+  raises the limits.
+- Finding a member of an object during `apply` is still a linear scan, so
+  a long patch against one very wide object costs operations times width
+  (about 2 s for 20,000 replaces on a 20,000-member object in a release
+  build).
 - Renaming the colliding public types (`JSONValue`, `JSONParser`, ...) is
   a breaking change left for the maintainer.

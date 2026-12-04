@@ -29,8 +29,9 @@ public struct JSONParser: Sendable {
     /// recursive parser from overflowing the stack on pathological input.
     /// Callers can pass a different `maxDepth` to `parse`. Everything
     /// else in the module that recurses (equality, hashing, the
-    /// serializer, diff) works on values this parser produced or that the
-    /// caller built, so it is bounded by the same limit in practice.
+    /// serializer, diff) works on values this parser produced, values
+    /// `JSONPatch.apply` produced (it enforces the same limit), or values
+    /// the caller built.
     public static let defaultMaxDepth = 1000
 
     private init(_ bytes: [UInt8], allowDuplicateKeys: Bool = false, maxDepth: Int = JSONParser.defaultMaxDepth) {

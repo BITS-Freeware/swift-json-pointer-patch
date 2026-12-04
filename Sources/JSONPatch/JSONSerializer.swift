@@ -83,8 +83,8 @@ public struct JSONSerializer: Sendable {
     // MARK: - Number formatting
 
     /// Format a `JSONNumber` as a JSON number. Integers are written
-    /// exactly; non-finite decimals (which can only arise from the `i_`
-    /// overflow cases) are written as `null`.
+    /// exactly; non-finite decimals (which the parser rejects, so they can
+    /// only come from a `JSONNumber` built in code) are written as `null`.
     private static func formatNumber(_ n: JSONNumber) -> String {
         switch n.kind {
         case .int(let i):
