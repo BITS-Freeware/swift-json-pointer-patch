@@ -28,20 +28,26 @@ The parser decides the case from the token:
 
 Equality follows RFC 6902 §4.6: two numbers are equal iff they have the
 same numeric value. So `.int(123) == .double(123.0)`. `JSONNumber`
-implements `==` by numeric value and `Hashable` by the `Double` value,
-which keeps the "equal values have equal hashes" invariant.
+implements `==` by exact numeric value: two integers compare as `Int64`,
+and an integer equals a decimal only if the decimal is integral and
+converts to that exact `Int64` (so `9007199254740992` and
+`9007199254740993` differ). `Hashable` hashes integral values as `Int64`,
+which keeps the "equal values have equal hashes" invariant. (Amended
+2026-12-04: equality used to go through `Double`.)
 
 Consequences for the `i_` cases, recorded in `docs/PARSING.md`:
 
-- Exponent overflow (`1e9999`, …) produces `.double(±infinity)`.
+- Exponent overflow (`1e9999`, …) is rejected with a parse error, because
+  infinity cannot be written back as JSON (amended 2026-12-04; it used to
+  produce `.double(±infinity)` and serialize as `null`).
 - Exponent underflow (`123e-10000000`) produces `.double(0.0)`.
 - Integers too large for `Int64` are stored as `.double` (rounded).
 
 ## Consequences
 
-- A value that parsed to `±infinity` cannot be re-serialized as valid
-  JSON (the serializer emits `null` for it). This only affects the `i_`
-  overflow cases, which the suite does not require to round-trip.
+- The parser never produces `±infinity`. A caller can still build one
+  with `JSONNumber(double: .infinity)`; the serializer writes `null` for
+  non-finite values.
 - Integer precision above 2⁵³ is not preserved (they become `.double`).
 - Keeping the integer/decimal split means the diff (M6) can tell `123`
   from `123.0` and the patch `test` operation (M3) compares by value,

@@ -1,7 +1,7 @@
 # swift-json-pointer-patch
 
 JSON Pointer (RFC 6901), JSON Patch (RFC 6902) and JSON Merge Patch
-(RFC 7386) for Swift, with a diff that produces a patch, and no
+(RFC 7396) for Swift, with a diff that produces a patch, and no
 dependencies. Works on macOS, iOS and Linux.
 
 - **JSON Pointer** — parse a pointer string and resolve it against a
@@ -47,7 +47,7 @@ Then `import JSONPatch`.
 | `JSONPointer` | A parsed JSON Pointer (RFC 6901). |
 | `JSONPatch` | A JSON Patch document (an ordered list of operations). |
 | `JSONPatchOperation` | A single operation: `op`, `path`, optional `value`, optional `from`. |
-| `JSONMergePatch` | A JSON Merge Patch document (RFC 7386). |
+| `JSONMergePatch` | A JSON Merge Patch document (RFC 7396). |
 | `JSONParser` | Parses JSON text or `Data` into a `JSONValue`. |
 | `JSONSerializer` | Serializes a `JSONValue` to JSON text or `Data`. |
 
@@ -68,8 +68,11 @@ let compact = JSONSerializer.serialize(value)      // {"name":"alice","age":30}
 let pretty  = JSONSerializer.serializePretty(value)
 ```
 
-The parser is strict: it rejects duplicate object keys and caps nesting
-depth at 1,000.
+The parser is strict: it rejects duplicate object keys, numbers that
+overflow `Double` (such as `1e999`), and nesting deeper than 1,000
+(change it with `JSONParser.parse(_:maxDepth:)`). Integers that fit in
+64 bits are exact and compare exactly; larger integers become `Double`.
+Keys and strings compare by Unicode code point, not canonical equivalence.
 
 ## JSON Pointer (RFC 6901)
 
@@ -108,7 +111,7 @@ are supported. Applying a patch that fails (unknown operation, missing
 target, bad array index, …) throws a `JSONPatchError` naming the
 operation index and the reason.
 
-## JSON Merge Patch (RFC 7386)
+## JSON Merge Patch (RFC 7396)
 
 ```swift
 // Apply a merge patch.
@@ -124,7 +127,9 @@ let result = diff.apply(to: value)   // == updated
 ```
 
 A merge patch is a value, not an array of operations. A `null` value
-removes a member; an object merges member by member.
+removes a member; an object merges member by member. A merge patch cannot
+set a member to `null`, so `create` leaves such members out; use
+`try JSONMergePatch.createExact(from:to:)` to get an error instead.
 
 ## Diff (produce a patch)
 
@@ -133,6 +138,11 @@ removes a member; an object merges member by member.
 let patch = JSONPatch.diff(from: value, to: updated)
 let result = try patch.apply(to: value)   // == updated
 ```
+
+Arrays are aligned with a longest-common-subsequence pass after skipping
+the common prefix and suffix. The pass is capped at `maxArrayCells`
+(default 4,000,000); past that the differing middle is removed and
+re-added, which is still correct but not minimal.
 
 Objects are diffed member by member. Arrays are aligned by their longest
 common subsequence, so a single insertion produces one `add` rather than

@@ -9,7 +9,17 @@
 
 ## Needs the Maintainer
 
-- Nothing. The repository moved to BITS-Freeware on 2026-12-02.
+- Decide on the breaking changes the audit raised, deliberately left out of
+  the audit-fix change: renaming the public types that collide with
+  other libraries (`JSONValue`, `JSONParser`, `JSONSerializer`,
+  `JSONParseError`, `JSONNumber`, `JSONMember`) or moving to a module name
+  that avoids it, sharing one JSON package across the sibling repos, and
+  turning on Swift 6 language mode.
+- Confirm the new 5.10 CI job passes on GitHub (it could not be run
+  locally; the local toolchain is Swift 6.2).
+- Optional: integers of 2^64 or more still become `Double` and lose
+  precision (decision 0002); decide whether to add an arbitrary-precision
+  number type.
 
 ## M4: disabled cases (skipped, per ROADMAP)
 
@@ -45,6 +55,11 @@ The suite marks 4 cases `disabled`; they are skipped and pinned in
 
 Newest first; older entries move to `docs/LOG.md`.
 
+- 2026-12-04: Audit fixes: exact Int64 equality, code point keys, strict
+  pointer escapes, out-of-range numbers rejected, in-place patch apply,
+  bounded diff, `createExact`, RFC 7396 docs, `Sendable`, license texts,
+  5.10 CI job, hostile-input tests (decision 0005).
+
 - 2026-12-01: M8 — README API guide (every example verified by
   `READMEExamplesTests`), `CHANGELOG.md`, tag `v0.1.0`. `check.sh`
   green (113 test methods).
@@ -57,7 +72,7 @@ Newest first; older entries move to `docs/LOG.md`.
   member, arrays via longest-common-subsequence (single insertion = one
   `add`). 1,000 seeded random pairs round-trip; 12 small cases pin the
   exact patch. `check.sh` green (100 test methods).
-- 2026-12-01: M5 — `JSONMergePatch` (RFC 7386): apply a merge patch and
+- 2026-12-01: M5 — `JSONMergePatch` (RFC 7396): apply a merge patch and
   create one from a (from, to) pair. All 15 Appendix A examples pass;
   500 seeded random value pairs round-trip (null-value limit
   documented). `check.sh` green (86 test methods).
