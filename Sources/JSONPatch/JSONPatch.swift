@@ -39,17 +39,33 @@ public struct JSONPatch: Equatable, Sendable {
     ///
     /// Operations are applied in order. If any operation fails, an error
     /// is thrown and the original document is returned unchanged.
-    public func apply(to document: JSONValue) throws -> JSONValue {
+    ///
+    /// An operation fails with `.limitExceeded` if it would nest a value
+    /// deeper than `maxDepth` containers (the parser's limit, so the
+    /// result can always be parsed back), or once the `copy` operations
+    /// have duplicated more than `maxCopiedNodes` values in total, which
+    /// stops a short patch from building an exponentially large document.
+    /// A `move` that places a value deeper than it was also counts the
+    /// moved values against `maxCopiedNodes`, since their depth has to be
+    /// checked.
+    public func apply(to document: JSONValue, maxDepth: Int = JSONParser.defaultMaxDepth,
+                      maxCopiedNodes: Int = JSONPatch.defaultMaxCopiedNodes) throws -> JSONValue {
         // The patch works on a private copy; operations mutate it in
         // place (so a long patch costs time proportional to its length,
         // not to the document size per operation). On error the copy is
         // dropped and `document` is untouched.
         var doc = document
+        var limits = ApplyLimits(maxDepth: maxDepth, budget: maxCopiedNodes)
         for (i, op) in operations.enumerated() {
-            try applyOne(op, to: &doc, index: i)
+            try applyOne(op, to: &doc, index: i, limits: &limits)
         }
         return doc
     }
+
+    /// The default for `apply(to:maxDepth:maxCopiedNodes:)`: the total
+    /// number of values (counting every nested value) that the `copy`
+    /// operations of one patch may duplicate.
+    public static let defaultMaxCopiedNodes = 1_000_000
 
     // MARK: - Parsing operations
 
@@ -114,12 +130,15 @@ public struct JSONPatch: Equatable, Sendable {
         }
     }
 
-    private func applyOne(_ op: JSONPatchOperation, to doc: inout JSONValue, index: Int) throws {
+    private func applyOne(_ op: JSONPatchOperation, to doc: inout JSONValue, index: Int,
+                          limits: inout ApplyLimits) throws {
         switch op.op {
         case .add:
             guard let value = op.value else {
                 throw JSONPatchError(kind: .missingField, operationIndex: index, detail: "add has no value")
             }
+            try checkPlacement(of: value, parentDepth: op.path.tokens.count, charge: false,
+                               limits: &limits, op: "add", index: index)
             try add(value, at: op.path, in: &doc, index: index)
         case .remove:
             _ = try remove(at: op.path, in: &doc, index: index)
@@ -127,14 +146,18 @@ public struct JSONPatch: Equatable, Sendable {
             guard let value = op.value else {
                 throw JSONPatchError(kind: .missingField, operationIndex: index, detail: "replace has no value")
             }
+            try checkPlacement(of: value, parentDepth: op.path.tokens.count, charge: false,
+                               limits: &limits, op: "replace", index: index)
             try replace(with: value, at: op.path, in: &doc, index: index)
         case .move:
-            try applyMove(op, to: &doc, index: index)
+            try applyMove(op, to: &doc, index: index, limits: &limits)
         case .copy:
             guard let from = op.from else {
                 throw JSONPatchError(kind: .missingField, operationIndex: index, detail: "copy has no from")
             }
             let copied = try resolve(from, in: doc, index: index)
+            try checkPlacement(of: copied, parentDepth: op.path.tokens.count, charge: true,
+                               limits: &limits, op: "copy", index: index)
             try add(copied, at: op.path, in: &doc, index: index)
         case .test:
             guard let value = op.value else {
@@ -148,7 +171,8 @@ public struct JSONPatch: Equatable, Sendable {
         }
     }
 
-    private func applyMove(_ op: JSONPatchOperation, to doc: inout JSONValue, index: Int) throws {
+    private func applyMove(_ op: JSONPatchOperation, to doc: inout JSONValue, index: Int,
+                           limits: inout ApplyLimits) throws {
         guard let from = op.from else {
             throw JSONPatchError(kind: .missingField, operationIndex: index, detail: "move has no from")
         }
@@ -159,7 +183,12 @@ public struct JSONPatch: Equatable, Sendable {
                                  detail: "cannot move a value into one of its own children")
         }
         // The value must exist; then remove it and add it at the target.
-        _ = try resolve(from, in: doc, index: index)
+        let value = try resolve(from, in: doc, index: index)
+        if op.path.tokens.count > from.tokens.count {
+            // Moving a value deeper: check that its deepest part still fits.
+            try checkPlacement(of: value, parentDepth: op.path.tokens.count, charge: true,
+                               limits: &limits, op: "move", index: index)
+        }
         let moved = try remove(at: from, in: &doc, index: index)
         try add(moved, at: op.path, in: &doc, index: index)
     }

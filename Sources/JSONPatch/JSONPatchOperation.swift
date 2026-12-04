@@ -25,6 +25,10 @@ public struct JSONPatchError: Error, CustomStringConvertible, Sendable {
         /// An operation tried to modify the root of the document where a
         /// parent is required (e.g. `remove` at the empty pointer).
         case cannotModifyRoot
+        /// Applying the operation would exceed a limit of `apply`: the
+        /// nesting depth (`maxDepth`) or the number of values copied
+        /// (`maxCopiedNodes`).
+        case limitExceeded
     }
 
     public let kind: Kind

@@ -23,4 +23,80 @@ final class VerificationTests: XCTestCase {
         let p = try JSONPointer(uriFragment: "#/%EF%BB%BFa")
         XCTAssertEqual(p.tokens.first.map { Array($0.unicodeScalars.map(\.value)) }, [0xFEFF, 0x61])
     }
+
+    // MARK: - Copy amplification
+
+    func testRepeatedRootCopyCannotBuildAnExponentialDocument() throws {
+        // Each copy doubles the document; 64 of them would be 2^64 values.
+        let ops = Array(repeating: #"{"op":"copy","from":"","path":"/-"}"#, count: 64)
+        let patch = try JSONPatch(fromJSONString: "[" + ops.joined(separator: ",") + "]")
+        XCTAssertThrowsError(try patch.apply(to: .array([]))) { error in
+            XCTAssertEqual((error as? JSONPatchError)?.kind, .limitExceeded)
+        }
+    }
+
+    func testCopyBudgetIsConfigurable() throws {
+        let doc = JSONValue.object([JSONMember(key: "a", value: .array((0..<10).map(int)))])
+        let patch = try JSONPatch(fromJSONString: #"[{"op":"copy","from":"/a","path":"/b"}]"#)
+        // The copied array is 11 values (the array and its 10 elements).
+        XCTAssertThrowsError(try patch.apply(to: doc, maxCopiedNodes: 10))
+        let result = try patch.apply(to: doc, maxCopiedNodes: 11)
+        XCTAssertEqual(result.member("b"), doc.member("a"))
+        XCTAssertEqual(try patch.apply(to: doc), result)
+    }
+
+    // MARK: - Nesting depth created by a patch
+
+    func testAddCannotNestDeeperThanMaxDepth() throws {
+        let doc = chain(5)
+        let path = JSONPointer(tokens: Array(repeating: "0", count: 4) + ["-"])
+        // Five arrays deep plus a value one level deep is depth 6.
+        let ok = JSONPatch(operations: [JSONPatchOperation(op: .add, path: path, value: .array([]))])
+        XCTAssertNoThrow(try ok.apply(to: doc, maxDepth: 6))
+        XCTAssertThrowsError(try ok.apply(to: doc, maxDepth: 5)) { error in
+            XCTAssertEqual((error as? JSONPatchError)?.kind, .limitExceeded)
+        }
+        let replace = JSONPatch(operations: [
+            JSONPatchOperation(op: .replace, path: JSONPointer(tokens: ["0"]), value: chain(5)),
+        ])
+        XCTAssertThrowsError(try replace.apply(to: doc, maxDepth: 5))
+        XCTAssertNoThrow(try replace.apply(to: doc, maxDepth: 6))
+    }
+
+    func testDefaultMaxDepthAppliesToPatches() throws {
+        // Two values the parser accepts, stacked, would be too deep to
+        // parse back.
+        let doc = chain(JSONParser.defaultMaxDepth)
+        let path = JSONPointer(tokens: Array(repeating: "0", count: JSONParser.defaultMaxDepth - 1) + ["-"])
+        let patch = JSONPatch(operations: [JSONPatchOperation(op: .add, path: path, value: chain(10))])
+        XCTAssertThrowsError(try patch.apply(to: doc))
+    }
+
+    func testMoveAndCopyCannotNestDeeperThanMaxDepth() throws {
+        let doc = JSONValue.object([
+            JSONMember(key: "a", value: chain(4)),
+            JSONMember(key: "b", value: chain(4)),
+        ])
+        // /b/0/0/0 is the innermost array of b, at depth 4 under the root
+        // object (depth 5 in total); putting a's 4 arrays inside it is 9.
+        let move = try JSONPatch(fromJSONString: #"[{"op":"move","from":"/a","path":"/b/0/0/0/-"}]"#)
+        XCTAssertThrowsError(try move.apply(to: doc, maxDepth: 8))
+        XCTAssertNoThrow(try move.apply(to: doc, maxDepth: 9))
+        let copy = try JSONPatch(fromJSONString: #"[{"op":"copy","from":"/a","path":"/b/0/0/0/-"}]"#)
+        XCTAssertThrowsError(try copy.apply(to: doc, maxDepth: 8))
+        XCTAssertNoThrow(try copy.apply(to: doc, maxDepth: 9))
+        // Moving a value up never needs the check.
+        let up = try JSONPatch(fromJSONString: #"[{"op":"move","from":"/b/0/0","path":"/c"}]"#)
+        XCTAssertNoThrow(try up.apply(to: doc, maxDepth: 5))
+    }
+
+    func testFailedLimitLeavesDocumentUnchanged() throws {
+        let doc = try JSONParser.parse(#"{"a":[1,2],"b":{}}"#)
+        let before = doc
+        let patch = try JSONPatch(fromJSONString:
+            #"[{"op":"add","path":"/x","value":1},{"op":"copy","from":"","path":"/b/c"}]"#)
+        XCTAssertThrowsError(try patch.apply(to: doc, maxCopiedNodes: 3))
+        XCTAssertEqual(doc, before)
+        XCTAssertEqual(JSONSerializer.serialize(doc), #"{"a":[1,2],"b":{}}"#)
+    }
 }
