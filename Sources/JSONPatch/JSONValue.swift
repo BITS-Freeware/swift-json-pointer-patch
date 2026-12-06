@@ -5,6 +5,18 @@ public struct JSONMember: Equatable, Hashable, Sendable {
     public let key: String
     public let value: JSONValue
 
+    /// Members are equal when their keys have the same code points and
+    /// their values are equal (keys are not compared by canonical
+    /// equivalence).
+    public static func == (lhs: JSONMember, rhs: JSONMember) -> Bool {
+        jsonStringsEqual(lhs.key, rhs.key) && lhs.value == rhs.value
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(ScalarKey(key))
+        hasher.combine(value)
+    }
+
     public init(key: String, value: JSONValue) {
         self.key = key
         self.value = value
@@ -50,7 +62,7 @@ public enum JSONValue: Equatable, Hashable, Sendable {
     /// Look up an object member by key.
     public func member(_ key: String) -> JSONValue? {
         guard case .object(let entries) = self else { return nil }
-        return entries.first(where: { $0.key == key })?.value
+        return entries.first(where: { jsonStringsEqual($0.key, key) })?.value
     }
 }
 
@@ -69,16 +81,28 @@ extension JSONValue {
         case (.number(let a), .number(let b)):
             return a == b
         case (.string(let a), .string(let b)):
-            return a == b
+            return jsonStringsEqual(a, b)
         case (.array(let a), .array(let b)):
             guard a.count == b.count else { return false }
             for i in a.indices where a[i] != b[i] { return false }
             return true
         case (.object(let a), .object(let b)):
             guard a.count == b.count else { return false }
+            if a.count <= 8 {
+                for m in a {
+                    guard let other = b.first(where: { jsonStringsEqual($0.key, m.key) }) else { return false }
+                    if m.value != other.value { return false }
+                }
+                return true
+            }
+            var index: [ScalarKey: Int] = [:]
+            index.reserveCapacity(b.count)
+            for (i, m) in b.enumerated() where index[ScalarKey(m.key)] == nil {
+                index[ScalarKey(m.key)] = i
+            }
             for m in a {
-                guard let other = b.first(where: { $0.key == m.key }) else { return false }
-                if m.value != other.value { return false }
+                guard let i = index[ScalarKey(m.key)] else { return false }
+                if m.value != b[i].value { return false }
             }
             return true
         default:
@@ -86,9 +110,8 @@ extension JSONValue {
         }
     }
 
-    /// Hash consistent with `==`: object members are hashed in
-    /// canonical (sorted-by-key) order so member order does not affect
-    /// the hash, and numbers are hashed by value.
+    /// Hash consistent with `==`: the hashes of object members are
+    /// combined order-independently, and numbers are hashed by value.
     public func hash(into hasher: inout Hasher) {
         switch self {
         case .null:
@@ -98,19 +121,25 @@ extension JSONValue {
             hasher.combine(b)
         case .number(let n):
             hasher.combine(2)
-            hasher.combine(n.numericValue)
+            hasher.combine(n)
         case .string(let s):
             hasher.combine(3)
-            hasher.combine(s)
+            hasher.combine(ScalarKey(s))
         case .array(let a):
             hasher.combine(4)
             for e in a { hasher.combine(e) }
         case .object(let entries):
             hasher.combine(5)
-            for e in entries.sorted(by: { $0.key < $1.key }) {
-                hasher.combine(e.key)
-                hasher.combine(e.value)
+            // Order-independent: sum the hashes of the members.
+            var sum = 0
+            for e in entries {
+                var h = Hasher()
+                h.combine(ScalarKey(e.key))
+                h.combine(e.value)
+                sum = sum &+ h.finalize()
             }
+            hasher.combine(sum)
+            hasher.combine(entries.count)
         }
     }
 }

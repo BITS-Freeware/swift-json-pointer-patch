@@ -43,11 +43,11 @@ silent change to the parser is caught.
 | Case | Outcome |
 | --- | --- |
 | `i_number_double_huge_neg_exp.json` | parsed → `[0]` |
-| `i_number_huge_exp.json` | parsed → `[null]` |
-| `i_number_neg_int_huge_exp.json` | parsed → `[null]` |
-| `i_number_pos_double_huge_exp.json` | parsed → `[null]` |
-| `i_number_real_neg_overflow.json` | parsed → `[null]` |
-| `i_number_real_pos_overflow.json` | parsed → `[null]` |
+| `i_number_huge_exp.json` | rejected (number out of range) |
+| `i_number_neg_int_huge_exp.json` | rejected (number out of range) |
+| `i_number_pos_double_huge_exp.json` | rejected (number out of range) |
+| `i_number_real_neg_overflow.json` | rejected (number out of range) |
+| `i_number_real_pos_overflow.json` | rejected (number out of range) |
 | `i_number_real_underflow.json` | parsed → `[0]` |
 | `i_number_too_big_neg_int.json` | parsed → `[-1.2312312312312312e+29]` |
 | `i_number_too_big_pos_int.json` | parsed → `[1e+20]` |
@@ -79,7 +79,7 @@ silent change to the parser is caught.
 | `i_structure_UTF-8_BOM_empty_object.json` | rejected: not UTF-8 (BOM) |
 
 Notes on the number cases: integers that fit in `Int64` are kept exact;
-anything else (fraction, exponent, or an integer too large for 64 bits) is a
+anything else (fraction, exponent, or an integer outside the `Int64` range) is a
 `Double`. Overflow to `±inf` serializes as `null` (only reachable through
 these `i_` cases); underflow to `0` serializes as `0`. See
 `docs/decisions/0002-number-representation.md`.

@@ -11,3 +11,4 @@ and the `i_` (implementation-specific) results are recorded in
 `docs/PARSING.md`. The MIT license permits vendoring with attribution;
 this file records the upstream commit and license as required by
 `AGENTS.md`.
+- License text: `LICENSE` in this directory.
