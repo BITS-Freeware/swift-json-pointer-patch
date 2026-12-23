@@ -51,9 +51,9 @@ final class HostileInputTests: XCTestCase {
         XCTAssertThrowsError(try JSONParser.parse("[-1e400]"))
     }
 
-    func testNumbersBeyondInt64KeepTheirMagnitude() throws {
+    func testNumbersBeyondInt64KeepTheirDigits() throws {
         let v = try JSONParser.parse("18446744073709551616")
-        XCTAssertEqual(JSONSerializer.serialize(v), "1.8446744073709552e+19")
+        XCTAssertEqual(JSONSerializer.serialize(v), "18446744073709551616")
     }
 
     // MARK: - JSON Pointer escapes
@@ -150,7 +150,7 @@ final class HostileInputTests: XCTestCase {
         let start = Date()
         let patch = JSONPatch.diff(from: a, to: b)
         XCTAssertLessThan(Date().timeIntervalSince(start), 10)
-        XCTAssertEqual(patch.operations.count, 2)
+        XCTAssertEqual(patch.operations.count, 1)
         XCTAssertEqual(try patch.apply(to: a), b)
     }
 

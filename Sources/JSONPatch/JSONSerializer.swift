@@ -30,7 +30,7 @@ public struct JSONSerializer: Sendable {
         case .bool(let b):
             out += b ? "true" : "false"
         case .number(let n):
-            out += formatNumber(n)
+            out += n.text
         case .string(let s):
             out += "\""
             appendString(s, into: &out)
@@ -77,26 +77,6 @@ public struct JSONSerializer: Sendable {
                 out += String(repeating: " ", count: indent * 2)
             }
             out += "}"
-        }
-    }
-
-    // MARK: - Number formatting
-
-    /// Format a `JSONNumber` as a JSON number. Integers are written
-    /// exactly; non-finite decimals (which the parser rejects, so they can
-    /// only come from a `JSONNumber` built in code) are written as `null`.
-    private static func formatNumber(_ n: JSONNumber) -> String {
-        switch n.kind {
-        case .int(let i):
-            return String(i)
-        case .double(let d):
-            if d.isNaN || d.isInfinite {
-                return "null"
-            }
-            if d == d.rounded() && abs(d) < 9.007199254740992e15 {
-                return String(Int64(d))
-            }
-            return String(d)
         }
     }
 

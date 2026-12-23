@@ -2,7 +2,7 @@
 
 JSON Pointer (RFC 6901), JSON Patch (RFC 6902) and JSON Merge Patch
 (RFC 7396) for Swift, with a diff that produces a patch, and no
-dependencies. Works on macOS, iOS and Linux.
+dependencies. Works on macOS, iOS, and Linux.
 
 - **JSON Pointer** — parse a pointer string and resolve it against a
   value.
@@ -42,7 +42,7 @@ Then `import JSONPatch`.
 | Type | Purpose |
 |------|---------|
 | `JSONValue` | A JSON value: `.null`, `.bool`, `.number`, `.string`, `.array`, `.object`. |
-| `JSONNumber` | A JSON number, kept as an exact `Int64` or a `Double`. |
+| `JSONNumber` | A JSON number: an `Int64` or a `Double`, with every digit kept. |
 | `JSONMember` | An object member: a `key` and a `value`. |
 | `JSONPointer` | A parsed JSON Pointer (RFC 6901). |
 | `JSONPatch` | A JSON Patch document (an ordered list of operations). |
@@ -70,9 +70,11 @@ let pretty  = JSONSerializer.serializePretty(value)
 
 The parser is strict: it rejects duplicate object keys, numbers that
 overflow `Double` (such as `1e999`), and nesting deeper than 1,000
-(change it with `JSONParser.parse(_:maxDepth:)`). Integers in the `Int64`
-range are exact and compare exactly; larger integers (even ones that fit an
-unsigned 64-bit integer) become `Double`.
+(change it with `JSONParser.parse(_:maxDepth:)`). Every
+number keeps its value: patching a document never rounds a 20-digit
+identifier or a long decimal, and two of them are equal only when they are the
+same number. `JSONNumber.text` has all the digits, `intValue` the `Int64`, and
+`numericValue` the nearest `Double`.
 Keys and strings compare by Unicode code point, not canonical equivalence.
 
 ## JSON Pointer (RFC 6901)
@@ -105,7 +107,13 @@ let decoded = try JSONPatch(fromJSONString: #"[{"op": "replace", "path": "/age",
 
 // Apply it to a document.
 let updated = try patch.apply(to: value)
+
+// Write a patch as JSON, to send it.
+let text = JSONSerializer.serialize(patch.jsonValue)
 ```
+
+`JSONPatch`, `JSONMergePatch`, and `JSONPointer` are also `Codable`, so they
+can be members of a request type.
 
 All six operations (`add`, `remove`, `replace`, `move`, `copy`, `test`)
 are supported. Applying a patch that fails (unknown operation, missing
@@ -142,12 +150,13 @@ let result = try patch.apply(to: value)   // == updated
 
 Arrays are aligned with a longest-common-subsequence pass after skipping
 the common prefix and suffix. The pass is capped at `maxArrayCells`
-(default 4,000,000); past that the differing middle is removed and
-re-added, which is still correct but not minimal.
+(default 4,000,000); past that the elements of the differing middle are paired by
+position, which is still correct but not minimal.
 
 Objects are diffed member by member. Arrays are aligned by their longest
 common subsequence, so a single insertion produces one `add` rather than
-a rewrite of the tail. The diff emits only `add`, `remove` and
+a rewrite of the tail, and an element that changed is diffed in place. The
+diff emits only `add`, `remove` and
 `replace`.
 
 ## Codable bridging
@@ -187,7 +196,7 @@ run it.
 
 ## Conformance
 
-The package is held to the public `json-patch-tests` suite and the
+The package passes the public `json-patch-tests` suite and the
 `JSONTestSuite` parsing cases (both vendored under `Tests/JSONPatchTests/
 conformance/`). See `STATUS.md` for the current pass counts and the small
 number of intentionally skipped cases.

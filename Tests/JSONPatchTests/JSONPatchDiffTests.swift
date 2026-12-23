@@ -100,12 +100,12 @@ final class JSONPatchDiffTests: XCTestCase {
                              [op(.add, "/3", value: v)])
     }
 
-    func testArrayChangedElementIsRemoveThenAdd() throws {
-        // A changed element is not part of the common subsequence, so it
-        // is removed and the new value added at the same index.
+    func testArrayChangedElementIsReplaced() throws {
+        // A changed element is not part of the common subsequence; it is
+        // changed where it is.
         let v = try doc(#"9"#)
         try assertExactPatch(#"[1,2,3]"#, #"[1,9,3]"#,
-                             [op(.remove, "/1"), op(.add, "/1", value: v)])
+                             [op(.replace, "/1", value: v)])
     }
 
     func testObjectAndArrayCombined() throws {

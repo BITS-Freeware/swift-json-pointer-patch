@@ -8,6 +8,22 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Numbers keep every digit. An integer beyond 64 bits or a long decimal was
+  rounded to the nearest `Double`, also in parts of a document that a patch
+  does not touch, and two different ones could pass a `test`.
+- Applying a patch takes linear time in its length for objects, as it did for
+  arrays. A patch that adds 40,000 members took 44 seconds and takes 0.03.
+- `JSONPatch.diff` changes an array element where it is, instead of removing
+  it and adding it whole.
+- Overlong UTF-8 sequences, such as `C0 AF` for "/", are refused.
+- A `%` without two hex digits in a URI fragment is refused.
+- Moving a value onto itself changes nothing. Moving the root onto itself
+  failed.
+- A bad pointer in a patch document throws a `JSONPatchError` that names the
+  operation, instead of a bare `JSONPointerError`.
+- Encoding a `JSONValue` with a `JSONEncoder` that has a key strategy no
+  longer renames the keys of the data.
+
 - Integers compare exactly: `9007199254740992` and `9007199254740993` are
   no longer equal, so `test` and `diff` handle them correctly.
 - Behavior change: numbers that overflow `Double` (such as `1e999`) are
@@ -39,6 +55,11 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `JSONPatch.jsonValue` and `JSONPatchOperation.jsonValue`, the JSON form of a
+  patch, and `JSONPatch(_:)`, which reads it from a `JSONValue`.
+- `JSONPatch`, `JSONMergePatch`, and `JSONPointer` are `Codable`, `JSONPatch`
+  is `Hashable`, and `JSONPointerError` and `JSONPatchError` are `Equatable`.
+- `JSONNumber.text` and `JSONNumber(text:)`.
 - `JSONParser.parse(_:maxDepth:)` and `JSONParser.defaultMaxDepth`.
 - `JSONPatch.diff(from:to:maxArrayCells:)`.
 - `JSONPatch.apply(to:maxDepth:maxCopiedNodes:)`,

@@ -323,10 +323,7 @@ public struct JSONParser: Sendable {
         guard index + length <= bytes.count else {
             throw JSONParseError(message: "truncated UTF-8", position: index)
         }
-        var code = UInt32(b0)
-        if length == 2 { code &= 0x3F }
-        else if length == 3 { code &= 0x1F }
-        else { code &= 0x0F }
+        var code = UInt32(b0) & (0x7F >> UInt32(length))
         for i in 1..<length {
             let b = bytes[index + i]
             guard b & 0xC0 == 0x80 else {
@@ -334,7 +331,9 @@ public struct JSONParser: Sendable {
             }
             code = (code << 6) | UInt32(b & 0x3F)
         }
-        guard let scalar = Unicode.Scalar(code) else {
+        // The shortest form is the only valid one (RFC 3629 section 3).
+        let smallest: UInt32 = length == 2 ? 0x80 : length == 3 ? 0x800 : 0x10000
+        guard code >= smallest, let scalar = Unicode.Scalar(code) else {
             throw JSONParseError(message: "invalid UTF-8 code point", position: index)
         }
         return (scalar, length)

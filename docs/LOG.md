@@ -3,6 +3,46 @@
 Older entries from `STATUS.md` are moved here as the log grows. Newest
 first.
 
+## Disabled Conformance Cases
+
+The suite marks 4 cases `disabled`; they are skipped and pinned in
+`ConformancePatchTests.testDisabledCasesAreSkipped`:
+
+- **Toplevel scalar values OK?** — `replace` of a scalar root document.
+  Upstream is unsure whether a scalar is a valid target document; we
+  treat the root as a document, so this is ambiguous, not a bug.
+- **Whole document** — `test` of the whole document with no `path`.
+  Same ambiguity: a root `test` with no path is not expressible in our
+  pointer model (a pointer always names a member or the root).
+- **duplicate ops** — an operation with two `op` members. Our strict
+  JSON parser rejects duplicate keys at parse time, so the patch is
+  rejected (correctly) but by the parser, not the patch decoder.
+- **A.13 Invalid JSON Patch Document** — same duplicate-`op` situation
+  as above.
+
+## Entries
+
+- 2026-12-04: Audit fixes: exact Int64 equality, code point keys, strict
+  pointer escapes, out-of-range numbers rejected, in-place patch apply,
+  bounded diff, `createExact`, RFC 7396 docs, `Sendable`, license texts,
+  5.10 CI job, hostile-input tests (decision 0005).
+
+- 2026-12-01: M8 — README API guide (every example verified by
+  `READMEExamplesTests`), `CHANGELOG.md`, tag `v0.1.0`. `check.sh`
+  green (113 test methods).
+- 2026-12-01: M7 — Codable bridging (`JSONValue` ↔ any `Encodable`/
+  `Decodable`, injectable encoder/decoder) + `JSONPatchBench` perf
+  executable (~1 MB doc, 1,000 ops: 1.65 s / 605 ops/s, Debug) and
+  `docs/PERF.md`; `check.sh --quick` runs the small bench. `check.sh`
+  green (107 test methods).
+- 2026-12-01: M6 — `JSONPatch.diff(from:to:)`: objects diffed member by
+  member, arrays via longest-common-subsequence (single insertion = one
+  `add`). 1,000 seeded random pairs round-trip; 12 small cases pin the
+  exact patch. `check.sh` green (100 test methods).
+- 2026-12-01: M5 — `JSONMergePatch` (RFC 7396): apply a merge patch and
+  create one from a (from, to) pair. All 15 Appendix A examples pass;
+  500 seeded random value pairs round-trip (null-value limit
+  documented). `check.sh` green (86 test methods).
 - 2026-12-01: M4 — Conformance: vendored `json-patch-tests` passes.
   108 cases (92 `tests.json` + 16 `spec_tests.json`), all
   expected-error cases included; 4 upstream-`disabled` cases skipped
