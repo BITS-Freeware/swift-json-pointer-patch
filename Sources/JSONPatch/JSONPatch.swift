@@ -5,7 +5,7 @@
 /// fails and the document is left unchanged (RFC 6902 section 5).
 public struct JSONPatch: Equatable, Hashable, Sendable {
     /// The package version, for the skeleton test.
-    public static let version = "0.1.0"
+    public static let version = "0.2.0"
 
     public let operations: [JSONPatchOperation]
 
