@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-23
+
 ### Fixed
 
 - `JSONValue(encodable:)` reads a `Double` back as itself on older Apple
@@ -118,4 +120,5 @@ First release.
   `Tests/JSONPatchTests/conformance/`.
 - **Performance** — `JSONPatchBench` executable and `docs/PERF.md`.
 
+[0.2.0]: https://github.com/BITS-Freeware/swift-json-pointer-patch/releases/tag/v0.2.0
 [0.1.0]: https://github.com/BITS-Freeware/swift-json-pointer-patch/releases/tag/v0.1.0

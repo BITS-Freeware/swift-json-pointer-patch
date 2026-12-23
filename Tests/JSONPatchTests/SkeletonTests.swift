@@ -3,6 +3,6 @@ import XCTest
 
 final class SkeletonTests: XCTestCase {
     func testVersion() {
-        XCTAssertEqual(JSONPatch.version, "0.1.0")
+        XCTAssertEqual(JSONPatch.version, "0.2.0")
     }
 }

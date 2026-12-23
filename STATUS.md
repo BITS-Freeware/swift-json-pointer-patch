@@ -1,15 +1,13 @@
 # Status
 
-- **Current milestone:** maintenance after 0.1.0 (all milestones M0 to M8 are done).
+- **Current milestone:** maintenance after 0.2.0 (all milestones M0 to M8 are done).
 - **Last done:** second review: exact numbers beyond 64 bits, linear patches on
   objects, diffs inside array elements, and patches as JSON (2026-12-23).
-- **Next step:** release 0.2.0.
+- **Next step:** none open.
 - **Blocked on:** nothing.
 
 ## Needs the Maintainer
 
-- Release 0.2.0 (tag `v0.2.0` on a green commit; the Unreleased section of
-  the changelog is the text).
 - Decide on the breaking changes the audit raised: renaming the public types
   that collide with other libraries (`JSONValue`, `JSONParser`,
   `JSONSerializer`, `JSONParseError`, `JSONNumber`, `JSONMember`) or moving to
@@ -43,3 +41,4 @@ Newest first; older entries are in `docs/LOG.md`.
   property and fuzz tests. `check.sh` green (155 test methods).
 - 2026-12-23: `JSONValue(encodable:)` undoes the 17-digit doubles of older
   Apple systems.
+- 2026-12-23: version 0.2.0.
