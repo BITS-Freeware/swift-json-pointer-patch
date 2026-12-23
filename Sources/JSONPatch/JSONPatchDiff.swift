@@ -6,7 +6,8 @@ extension JSONPatch {
     /// Applying the returned patch to `from` yields a value equal to `to`
     /// (RFC 6902 section 4.6 equality). Objects are diffed member by
     /// member; arrays use a longest-common-subsequence pass, so a single
-    /// insertion produces one `add` rather than a rewrite of the tail.
+    /// insertion produces one `add` rather than a rewrite of the tail, and
+    /// an element that changed is diffed in place.
     ///
     /// The patch uses only `add`, `remove`, and `replace` operations.
     ///
@@ -15,12 +16,12 @@ extension JSONPatch {
     /// array is linear. The LCS pass itself needs `n * m` table cells for
     /// the remaining middle sections; when that exceeds `maxArrayCells`
     /// (default 4,000,000, about 16 MB), the middle is not aligned:
-    /// it is removed and re-added. The patch is still correct, just
-    /// larger than the minimum.
+    /// its elements are paired by position. The patch is still
+    /// correct, just larger than the minimum.
     public static func diff(from: JSONValue, to: JSONValue,
                             maxArrayCells: Int = JSONPatch.defaultMaxArrayCells) -> JSONPatch {
         var ops: [JSONPatchOperation] = []
-        diffValues(from: from, to: to, path: [], maxCells: maxArrayCells, into: &ops)
+        diffValues(from: from, to: to, path: [], context: Context(maxCells: maxArrayCells), into: &ops)
         return JSONPatch(operations: ops)
     }
 
@@ -30,15 +31,15 @@ extension JSONPatch {
     // MARK: - Value diff
 
     private static func diffValues(from: JSONValue, to: JSONValue,
-                                   path: [String], maxCells: Int, into ops: inout [JSONPatchOperation]) {
+                                   path: [String], context: Context, into ops: inout [JSONPatchOperation]) {
         // Objects are not compared up front: comparing every subtree at
         // every level costs size times depth. Recursing member by member
         // visits each value once, and an equal pair simply emits nothing.
         switch (from, to) {
         case (.object, .object):
-            diffObjects(from: from, to: to, path: path, maxCells: maxCells, into: &ops)
+            diffObjects(from: from, to: to, path: path, context: context, into: &ops)
         case (.array, .array):
-            diffArrays(from: from, to: to, path: path, maxCells: maxCells, into: &ops)
+            diffArrays(from: from, to: to, path: path, context: context, into: &ops)
         default:
             if from != to {
                 ops.append(JSONPatchOperation(op: .replace, path: JSONPointer(tokens: path), value: to))
@@ -49,7 +50,7 @@ extension JSONPatch {
     // MARK: - Object diff
 
     private static func diffObjects(from: JSONValue, to: JSONValue,
-                                    path: [String], maxCells: Int, into ops: inout [JSONPatchOperation]) {
+                                    path: [String], context: Context, into ops: inout [JSONPatchOperation]) {
         let fromMembers = from.objectValue ?? []
         let toMembers = to.objectValue ?? []
         let toKeys = Set(toMembers.map { ScalarKey($0.key) })
@@ -67,7 +68,7 @@ extension JSONPatch {
                                               value: member.value))
                 continue
             }
-            diffValues(from: old, to: member.value, path: path + [member.key], maxCells: maxCells, into: &ops)
+            diffValues(from: old, to: member.value, path: path + [member.key], context: context, into: &ops)
         }
         // Remove members that `from` has and `to` does not, in `from`'s
         // order (order does not matter for objects, but it keeps the
@@ -80,10 +81,10 @@ extension JSONPatch {
     // MARK: - Array diff (longest common subsequence)
 
     private static func diffArrays(from: JSONValue, to: JSONValue,
-                                   path: [String], maxCells: Int, into ops: inout [JSONPatchOperation]) {
+                                   path: [String], context: Context, into ops: inout [JSONPatchOperation]) {
         let a = from.arrayValue ?? []
         let b = to.arrayValue ?? []
-        let align = lcsAlignment(a, b, maxCells: maxCells)
+        let align = lcsAlignment(a, b, maxCells: context.maxCells)
 
         // `align` lists the matched (i, j) pairs in order. Walk the gaps
         // between them; each gap holds the unmatched `from` elements
@@ -93,14 +94,14 @@ extension JSONPatch {
         for (mi, mj) in align {
             if i < mi || j < mj {
                 diffArrayGap(a: a, b: b, fromStart: i, fromEnd: mi, toStart: j, toEnd: mj,
-                             path: path, into: &ops)
+                             path: path, context: context, into: &ops)
             }
             i = mi + 1
             j = mj + 1
         }
         if i < a.count || j < b.count {
             diffArrayGap(a: a, b: b, fromStart: i, fromEnd: a.count, toStart: j, toEnd: b.count,
-                         path: path, into: &ops)
+                         path: path, context: context, into: &ops)
         }
     }
 
@@ -110,23 +111,44 @@ extension JSONPatch {
     ///
     /// Invariant: before the gap's operations run, the current array
     /// equals the `to` prefix up to `toStart`, followed by the old gap
-    /// elements, so the old elements sit at current indices
-    /// `toStart ..< toStart + (fromEnd - fromStart)`. Remove them from
-    /// the highest index down (lower indices stay valid), then add the
-    /// new elements one by one at `toStart`.
+    /// elements. As many of them as both sides have are changed where they
+    /// are. Old elements left over are removed from the highest index down
+    /// (lower indices stay valid), and new ones left over are added in
+    /// order.
     private static func diffArrayGap(a: [JSONValue], b: [JSONValue],
                                      fromStart: Int, fromEnd: Int,
                                      toStart: Int, toEnd: Int,
-                                     path: [String], into ops: inout [JSONPatchOperation]) {
-        let removals = fromEnd - fromStart
-        for k in stride(from: toStart + removals - 1, through: toStart, by: -1) {
+                                     path: [String], context: Context, into ops: inout [JSONPatchOperation]) {
+        let pairs = min(fromEnd - fromStart, toEnd - toStart)
+        for k in 0..<pairs {
+            let old = a[fromStart + k], new = b[toStart + k]
+            let elementPath = path + [String(toStart + k)]
+            if context.arrayDepth < maxNestedArrays {
+                diffValues(from: old, to: new, path: elementPath, context: context.insideArray, into: &ops)
+            } else {
+                ops.append(JSONPatchOperation(op: .replace, path: JSONPointer(tokens: elementPath), value: new))
+            }
+        }
+        for k in stride(from: toStart + (fromEnd - fromStart) - 1, through: toStart + pairs, by: -1) {
             ops.append(JSONPatchOperation(op: .remove, path: JSONPointer(tokens: path + [String(k)])))
         }
-        for k in toStart..<toEnd {
+        for k in (toStart + pairs)..<toEnd {
             ops.append(JSONPatchOperation(op: .add,
                                           path: JSONPointer(tokens: path + [String(k)]),
                                           value: b[k]))
         }
+    }
+
+    /// How many arrays inside each other are diffed element by element.
+    /// Aligning an array hashes everything in it, so each level costs
+    /// another pass over the content below it.
+    private static let maxNestedArrays = 16
+
+    private struct Context {
+        let maxCells: Int
+        var arrayDepth = 0
+
+        var insideArray: Context { Context(maxCells: maxCells, arrayDepth: arrayDepth + 1) }
     }
 
     // MARK: - LCS

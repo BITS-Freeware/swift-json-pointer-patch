@@ -7,9 +7,11 @@
 /// equivalence, so every key and string comparison in this module goes
 /// through these helpers, which compare UTF-8 bytes (equal bytes if and
 /// only if equal code points).
-@inline(__always)
 func jsonStringsEqual(_ a: String, _ b: String) -> Bool {
-    a.utf8.elementsEqual(b.utf8)
+    // The length tells most keys apart, without touching their bytes.
+    guard a.utf8.count == b.utf8.count else { return false }
+    var a = a, b = b
+    return a.withUTF8 { a in b.withUTF8 { b in a.elementsEqual(b) } }
 }
 
 /// A dictionary key that hashes and compares by code points.

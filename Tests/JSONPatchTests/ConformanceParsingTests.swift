@@ -108,7 +108,7 @@ final class ConformanceParsingTests: XCTestCase {
         "i_string_lone_second_surrogate.json": .rejected,
         "i_string_lone_utf8_continuation_byte.json": .rejected,
         "i_string_not_in_unicode_range.json": .rejected,
-        "i_string_overlong_sequence_2_bytes.json": .parsed,
+        "i_string_overlong_sequence_2_bytes.json": .rejected,
         "i_string_overlong_sequence_6_bytes.json": .rejected,
         "i_string_overlong_sequence_6_bytes_null.json": .rejected,
         "i_string_truncated-utf-8.json": .rejected,

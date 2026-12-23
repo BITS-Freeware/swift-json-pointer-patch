@@ -5,7 +5,7 @@ import Foundation
 /// Every error names the reference token that failed, so callers can
 /// report a precise cause. `token` is `nil` only for a whole-pointer
 /// syntax error that is not tied to a single token.
-public struct JSONPointerError: Error, CustomStringConvertible, Sendable {
+public struct JSONPointerError: Error, CustomStringConvertible, Equatable, Sendable {
     public enum Kind: Equatable, Sendable {
         /// The pointer text is not valid JSON Pointer syntax.
         case invalidSyntax
@@ -55,7 +55,9 @@ public struct JSONPointerError: Error, CustomStringConvertible, Sendable {
 
 /// A JSON Pointer (RFC 6901): an ordered list of reference tokens that
 /// address a location within a JSON document.
-public struct JSONPointer: Equatable, Hashable, Sendable {
+///
+/// As a `Codable` value it is its string representation.
+public struct JSONPointer: Equatable, Hashable, Sendable, Codable, CustomStringConvertible {
     /// The reference tokens, in order, with `~1`/`~0` unescaping already
     /// applied. An empty list is the whole document.
     public let tokens: [String]
@@ -142,7 +144,7 @@ public struct JSONPointer: Equatable, Hashable, Sendable {
         }
         let rest = String(decoding: Array(uriFragment.utf8.dropFirst()), as: UTF8.self)
         guard let decoded = Self.percentDecode(rest) else {
-            // The percent-decoded bytes are not valid UTF-8.
+            // A "%" without two hex digits, or bytes that are not valid UTF-8.
             throw JSONPointerError(kind: .invalidSyntax, token: nil, pointer: uriFragment)
         }
         try self.init(string: decoded)
@@ -161,6 +163,23 @@ public struct JSONPointer: Equatable, Hashable, Sendable {
     /// characters not allowed by the fragment rule in RFC 3986.
     public var uriFragment: String {
         return "#" + Self.percentEncode(string)
+    }
+
+    public var description: String { string }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let string = try container.decode(String.self)
+        do {
+            try self.init(string: string)
+        } catch {
+            throw DecodingError.dataCorruptedError(in: container, debugDescription: "\(error)")
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(string)
     }
 
     // MARK: - Resolution
@@ -205,21 +224,24 @@ public struct JSONPointer: Equatable, Hashable, Sendable {
             if let m = members.first(where: { jsonStringsEqual($0.key, token) }) {
                 return m.value
             }
-            throw JSONPointerError(kind: .missingKey, token: token, pointer: pointer)
+            throw error(.missingKey, token)
         case .array(let elements):
-            if token == "-" {
-                throw JSONPointerError(kind: .pastEnd, token: token, pointer: pointer)
-            }
-            guard let index = Self.parseArrayIndex(token) else {
-                throw JSONPointerError(kind: .invalidArrayIndex, token: token, pointer: pointer)
-            }
-            guard index < elements.count else {
-                throw JSONPointerError(kind: .indexOutOfRange, token: token, pointer: pointer)
-            }
-            return elements[index]
+            return elements[try position(token, count: elements.count)]
         default:
-            throw JSONPointerError(kind: .wrongType, token: token, pointer: pointer)
+            throw error(.wrongType, token)
         }
+    }
+
+    /// The position that `token` names in an array of `count` elements.
+    func position(_ token: String, count: Int) throws -> Int {
+        if token == "-" { throw error(.pastEnd, token) }
+        guard let index = Self.parseArrayIndex(token) else { throw error(.invalidArrayIndex, token) }
+        guard index < count else { throw error(.indexOutOfRange, token) }
+        return index
+    }
+
+    func error(_ kind: JSONPointerError.Kind, _ token: String) -> JSONPointerError {
+        JSONPointerError(kind: kind, token: token, pointer: pointer)
     }
 
     /// Parse an array index per the RFC 6901 ABNF:
@@ -252,15 +274,16 @@ public struct JSONPointer: Equatable, Hashable, Sendable {
 
     /// Percent-decode a string (used by the URI fragment form). Each
     /// `%XX` becomes a byte; literal characters contribute their UTF-8
-    /// bytes. Returns `nil` if the bytes are not valid UTF-8.
+    /// bytes. Returns `nil` for a `%` without two hex digits, or if the
+    /// bytes are not valid UTF-8.
     private static func percentDecode(_ s: String) -> String? {
         let input = Array(s.utf8)
         var bytes = [UInt8]()
         bytes.reserveCapacity(input.count)
         var i = 0
         while i < input.count {
-            if input[i] == UInt8(ascii: "%"), i + 2 < input.count,
-               let hi = hexValue(input[i + 1]), let lo = hexValue(input[i + 2]) {
+            if input[i] == UInt8(ascii: "%") {
+                guard i + 2 < input.count, let hi = hexValue(input[i + 1]), let lo = hexValue(input[i + 2]) else { return nil }
                 bytes.append(UInt8(hi << 4 | lo))
                 i += 3
                 continue

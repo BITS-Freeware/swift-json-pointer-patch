@@ -172,10 +172,14 @@ extension JSONValue: Codable {
     }
 
     /// Decode a number, keeping integers and decimals apart. An integer
-    /// literal decodes as `Int64` (exact); anything else as `Double`.
+    /// of 64 bits, signed or not, is exact; anything else is a `Double`,
+    /// which is what decoders offer. (`JSONParser` keeps every digit.)
     private static func decodeNumber(from container: SingleValueDecodingContainer) throws -> JSONNumber {
         if let i = try? container.decode(Int64.self) {
             return JSONNumber(int: i)
+        }
+        if let u = try? container.decode(UInt64.self), let number = JSONNumber(text: String(u)) {
+            return number
         }
         if let d = try? container.decode(Double.self) {
             return JSONNumber(double: d)
@@ -198,21 +202,22 @@ extension JSONValue: Codable {
             case .int(let i):
                 try container.encode(i)
             case .double(let d):
-                try container.encode(d)
+                if let u = UInt64(n.text) { try container.encode(u) } else { try container.encode(d) }
             }
         case .string(let s):
             try container.encode(s)
         case .array(let a):
             try container.encode(a)
         case .object(let entries):
-            var dict = encoder.container(keyedBy: JSONValue.KeyCoding.self)
-            for entry in entries {
-                try dict.encode(entry.value, forKey: .init(stringValue: entry.key))
-            }
+            // A dictionary, not a keyed container: a key strategy of the
+            // encoder is for the names of Swift properties, not for data.
+            // The first of two equal keys counts, as in `member(_:)`.
+            try container.encode(Dictionary(entries.map { ($0.key, $0.value) }, uniquingKeysWith: { first, _ in first }))
         }
     }
 
-    /// A `KeyedContainer` key that carries an arbitrary string.
+    /// A `KeyedContainer` key that carries an arbitrary string. The package
+    /// itself no longer uses it.
     public struct KeyCoding: CodingKey {
         public let stringValue: String
         public var intValue: Int? { nil }

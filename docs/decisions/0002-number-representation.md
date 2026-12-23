@@ -43,12 +43,26 @@ Consequences for the `i_` cases, recorded in `docs/PARSING.md`:
 - Exponent underflow (`123e-10000000`) produces `.double(0.0)`.
 - Integers too large for `Int64` are stored as `.double` (rounded).
 
+## Amendment, 2026-12-23: Exact Beyond 64 Bits
+
+Rounding changed parts of a document that a patch does not touch, such as a
+20-digit identifier, and made `test` succeed for two different ones. A number
+that neither an `Int64` nor a `Double` stands for now keeps its text too, and
+`JSONNumber.text` and the serializer write it. "Stands for" means that the
+shortest text of the `Double` is the same decimal number, so `0.1` is an
+ordinary `Double`, and `0.1000000000000000000001` is not equal to it.
+
+`kind` still has its two cases, with the nearest `Double` for these numbers,
+so existing code compiles and behaves as before. The text is held by a
+reference, which keeps `JSONValue` as small as it was.
+
 ## Consequences
 
 - The parser never produces `±infinity`. A caller can still build one
   with `JSONNumber(double: .infinity)`; the serializer writes `null` for
   non-finite values.
-- Integer precision above 2⁵³ is not preserved (they become `.double`).
+- Reading `kind` or `doubleValue` of a number beyond 64 bits rounds it;
+  `text` does not.
 - Keeping the integer/decimal split means the diff (M6) can tell `123`
   from `123.0` and the patch `test` operation (M3) compares by value,
   matching the RFC.

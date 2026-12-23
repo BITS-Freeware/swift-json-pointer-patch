@@ -28,10 +28,11 @@ the fast local check exercises the perf path. CI runs the plain
 
 - The Debug build is not optimized; a release build (`swift build -c
   release`) will be faster. These numbers are a baseline, not a target.
-- Each `replace` operation re-copies the document's top-level object
-  (the value is immutable), so apply cost scales with document size per
-  operation. This is the expected cost of an immutable, copy-on-write
-  value model and is the main thing to optimize if throughput matters.
+- Those figures are for 0.1.0, where each operation searched and copied the
+  object it changed. Since then `apply` edits a working document
+  (`docs/decisions/0006-working-document.md`): the full benchmark takes about
+  0.006 s in a release build on Linux, or 170,000 operations a second, and the
+  time no longer grows with the size of the containers.
 - The benchmark is deterministic in shape (fixed member count, key
   width, and operation count); only the wall-clock time varies between
   runs.

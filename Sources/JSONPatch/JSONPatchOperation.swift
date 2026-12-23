@@ -5,7 +5,7 @@ import Foundation
 /// Every error names the operation index that failed (or `-1` for a
 /// whole-document problem) and carries a short `detail` for the specific
 /// cause, so callers can report a precise reason.
-public struct JSONPatchError: Error, CustomStringConvertible, Sendable {
+public struct JSONPatchError: Error, CustomStringConvertible, Equatable, Sendable {
     public enum Kind: Equatable, Sendable {
         /// The patch document is not a JSON array of operation objects.
         case invalidPatchDocument
@@ -52,7 +52,7 @@ public struct JSONPatchError: Error, CustomStringConvertible, Sendable {
 /// The six operations are `add`, `remove`, `replace`, `move`, `copy`, and
 /// `test`. `path` is required for every operation; `value` is required for
 /// `add`, `replace`, and `test`; `from` is required for `move` and `copy`.
-public struct JSONPatchOperation: Equatable, Sendable {
+public struct JSONPatchOperation: Equatable, Hashable, Sendable {
     public enum Op: String, Equatable, Sendable {
         case add
         case remove

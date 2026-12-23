@@ -51,7 +51,8 @@ extension JSONParser {
         let token = String(decoding: bytes[start..<index], as: UTF8.self)
         // Keep integers and decimals apart (docs/decisions/0002): a token
         // with no fractional or exponent part that fits in Int64 is an
-        // exact integer; everything else is a Double.
+        // exact integer; everything else is a Double, with its text when
+        // the Double would lose digits.
         if !hasFraction && !hasExponent {
             if let i = Int64(token) {
                 return .number(JSONNumber(int: i))
@@ -65,6 +66,6 @@ extension JSONParser {
         guard value.isFinite else {
             throw JSONParseError(message: "number out of range", position: start)
         }
-        return .number(JSONNumber(double: value))
+        return .number(JSONNumber(validText: token, nearest: value))
     }
 }
