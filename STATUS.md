@@ -41,3 +41,5 @@ Newest first; older entries are in `docs/LOG.md`.
   `maxCopiedNodes`), in-place edits that really are in place, linear diff
   and merge-patch creation on deep input, U+FEFF fragment fix, seeded
   property and fuzz tests. `check.sh` green (155 test methods).
+- 2026-12-23: `JSONValue(encodable:)` undoes the 17-digit doubles of older
+  Apple systems.

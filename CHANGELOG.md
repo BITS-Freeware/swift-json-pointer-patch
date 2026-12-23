@@ -8,6 +8,8 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- `JSONValue(encodable:)` reads a `Double` back as itself on older Apple
+  systems, where Foundation writes `1.1` as `1.1000000000000001`.
 - Numbers keep every digit. An integer beyond 64 bits or a long decimal was
   rounded to the nearest `Double`, also in parts of a document that a patch
   does not touch, and two different ones could pass a `test`.

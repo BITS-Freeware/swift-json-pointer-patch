@@ -82,6 +82,18 @@ final class JSONCodableBridgingTests: XCTestCase {
         XCTAssertEqual(decoded, value)
     }
 
+    /// Foundation on older Apple systems writes 1.1 as 1.1000000000000001.
+    func testOnlyTheDigitsFoundationWritesAreDropped() throws {
+        let written = try XCTUnwrap(JSONNumber(text: "1.1000000000000001"))
+        XCTAssertNotEqual(written, JSONNumber(double: 1.1))
+        XCTAssertEqual(written.withoutFoundationDigits(), JSONNumber(double: 1.1))
+        XCTAssertEqual(written.withoutFoundationDigits().text, "1.1")
+        for text in ["1.10000000000000005", "9223372036854775809", "0.1234567890123456789", "12"] {
+            XCTAssertEqual(try XCTUnwrap(JSONNumber(text: text)).withoutFoundationDigits().text, text)
+        }
+        XCTAssertEqual(try JSONValue(encodable: ["a": [1.1, 0.011]]), try JSONParser.parse(#"{"a": [1.1, 0.011]}"#))
+    }
+
     func testInitFromEncodableDirectly() throws {
         let user = makeUser()
         let value = try JSONValue(encodable: user)

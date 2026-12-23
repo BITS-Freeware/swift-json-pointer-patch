@@ -20,7 +20,7 @@ extension JSONValue {
     public init<T: Encodable>(encodable value: T,
                               encoder: JSONEncoder = JSONEncoder()) throws {
         let data = try encoder.encode(value)
-        self = try JSONParser.parse(data)
+        self = try JSONParser.parse(data).withoutFoundationDigits()
     }
 
     /// Decode this `JSONValue` into any `Decodable` type.
@@ -30,6 +30,32 @@ extension JSONValue {
     public func decode<T: Decodable>(decoder: JSONDecoder = JSONDecoder()) throws -> T {
         let data = JSONSerializer.serializeData(self)
         return try decoder.decode(T.self, from: data)
+    }
+}
+
+// MARK: - Numbers written by Foundation
+
+extension JSONNumber {
+    /// The plain `Double`, when these are the 17 digits that Foundation on
+    /// older Apple systems writes for it: `1.1` as `1.1000000000000001`.
+    /// The parser keeps every digit, and would make that a number other than
+    /// `1.1`. A `Decimal` with other digits keeps them.
+    func withoutFoundationDigits() -> JSONNumber {
+        guard let double = doubleValue else { return self }
+        let plain = JSONNumber(double: double)
+        guard self != plain, let written = JSONNumber(text: String(format: "%.17g", double)) else { return self }
+        return self == written ? plain : self
+    }
+}
+
+extension JSONValue {
+    fileprivate func withoutFoundationDigits() -> JSONValue {
+        switch self {
+        case .number(let number): return .number(number.withoutFoundationDigits())
+        case .array(let elements): return .array(elements.map { $0.withoutFoundationDigits() })
+        case .object(let members): return .object(members.map { JSONMember(key: $0.key, value: $0.value.withoutFoundationDigits()) })
+        case .null, .bool, .string: return self
+        }
     }
 }
 
