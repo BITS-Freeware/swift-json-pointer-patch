@@ -42,3 +42,4 @@ Newest first; older entries are in `docs/LOG.md`.
 - 2026-12-23: `JSONValue(encodable:)` undoes the 17-digit doubles of older
   Apple systems.
 - 2026-12-23: version 0.2.0.
+- 2026-12-24: releases come from a workflow once CI passes on `main`.
