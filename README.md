@@ -201,6 +201,10 @@ The package passes the public `json-patch-tests` suite and the
 conformance/`). See `STATUS.md` for the current pass counts and the small
 number of intentionally skipped cases.
 
+## Web Pages
+
+- [swift-json-pointer-patch on bristleconeit.com](https://bristleconeit.com/freeware/swift-json-pointer-patch/): what it does, how to install it, and the release notes
+
 ## License
 
 MIT. See `LICENSE`.
