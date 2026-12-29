@@ -33,6 +33,7 @@
 
 Newest first; older entries are in `docs/LOG.md`.
 
+- 2026-12-29: the working guide says which cryptography may be added.
 - 2026-12-23: Second review (see the changelog), CI without third-party
   actions. `check.sh` green (174 test methods).
 - 2026-12-04: Verification pass: `apply` limits (`maxDepth`,
